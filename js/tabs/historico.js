@@ -25,12 +25,19 @@
   }
 
   function buildReceptionWhatsApp(sp) {
+    var link = "./paciente.html";
+    try {
+      var href = global.location.href;
+      link = href.substring(0, href.lastIndexOf("/") + 1) + "paciente.html";
+    } catch (e) {
+      link = "./paciente.html";
+    }
     return (
       "Olá, " + sp.paciente.nome + "! Tudo bem? 😊\n" +
       "Aqui é da recepção da *" + sp.clinicaFicticia + "*.\n" +
       "Seu retorno de *" + sp.nome + "* com *" + sp.medicoFicticio + "* está pré-agendado!\n\n" +
-      "Para agilizar seu atendimento, clique no link abaixo e confirme se seus dados e medicações continuam iguais (leva menos de 1 minuto):\n" +
-      "🔗 https://demo.clinica/triagem-retorno?esp=" + sp.id
+      "Estamos enviando em anexo o arquivo .csv da sua última consulta. Abra o link abaixo, carregue o arquivo e confirme se seus dados continuam iguais (leva menos de 1 minuto):\n" +
+      "🔗 " + link
     );
   }
 
@@ -427,7 +434,7 @@
             '<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-add-timeline">' +
               (showAddTimelineForm ? 'Cancelar Registro' : '+ Novo Registro') +
             '</button>' +
-            '<button type="button" class="btn btn-change" data-action="toggle-remarcacao">Agendar Retorno e Enviar Nova Triagem</button>' +
+            '<button type="button" class="btn btn-change" data-action="toggle-remarcacao">Gerar CSV de Retorno e Enviar Nova Triagem</button>' +
           '</div>' +
         '</div>';
 
@@ -466,8 +473,9 @@
           '<h3 class="card-title">Mensagem de Remarcação para a Recepção (WhatsApp)</h3>' +
           '<pre class="preview-box">' + escapeHtml(msgRec) + '</pre>' +
           '<div class="block-actions">' +
-            '<button type="button" class="btn btn-primary" data-action="copy-remarcacao">Copiar Mensagem WhatsApp</button>' +
-            '<button type="button" class="btn btn-change" data-action="simular-link-paciente">Simular Paciente Abrindo o Link →</button>' +
+            '<button type="button" class="btn btn-primary" data-action="download-retorno-csv">Baixar CSV de Retorno (.csv)</button>' +
+            '<button type="button" class="btn btn-secondary" data-action="copy-remarcacao">Copiar Mensagem WhatsApp</button>' +
+            '<button type="button" class="btn btn-change" data-action="simular-link-paciente">Simular Paciente Abrindo o Link ↗</button>' +
           '</div>' +
         '</div>';
     }
@@ -660,13 +668,29 @@
       });
     }
 
+    var dlRetBtn = container.querySelector('[data-action="download-retorno-csv"]');
+    if (dlRetBtn) {
+      dlRetBtn.addEventListener("click", function () {
+        var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, spState, "retorno");
+        var csv = global.CsvCodec.serializeTriagem(payload);
+        var filename = "triagem_" + sp.id + "_retorno.csv";
+        global.CsvCodec.downloadCsv(filename, csv);
+        ctx.showToast("CSV de Retorno gerado (" + filename + ")!");
+      });
+    }
+
     var simLinkBtn = container.querySelector('[data-action="simular-link-paciente"]');
     if (simLinkBtn) {
       simLinkBtn.addEventListener("click", function () {
-        showRemarcacaoCard = false;
-        global.AppState.setModoTriagem("retorno");
-        global.AppState.setActiveTab("pre-consulta");
-        ctx.showToast("Simulando paciente abrindo o link de Retorno / Remarcação!");
+        var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, spState, "retorno");
+        var csv = global.CsvCodec.serializeTriagem(payload);
+        try {
+          global.localStorage.setItem("jornada_paciente_preview_csv", csv);
+        } catch (e) {
+          // fallback query params
+        }
+        global.open("./paciente.html?preview=1&esp=" + encodeURIComponent(sp.id) + "&modo=retorno", "_blank");
+        ctx.showToast("Abrindo visão do paciente em nova aba!");
       });
     }
   }

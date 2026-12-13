@@ -16,8 +16,14 @@
     var tri = spState.triagemAtual;
     var modo = spState.modoTriagem;
 
-    var risks = global.ClinicalEngine.evaluateRisks(sp, tri);
-    var diff = global.ClinicalEngine.computeClinicalDiff(sp, tri, modo);
+    var perguntasAtivas = Array.isArray(spState.perguntasConfig) ? spState.perguntasConfig : sp.perguntasEspecificas;
+    var baseAnterior = spState.baseAnterior || sp.triagemBaseAnterior;
+
+    var risks = global.ClinicalEngine.evaluateRisks(sp, tri, perguntasAtivas);
+    var diff = global.ClinicalEngine.computeClinicalDiff(sp, tri, modo, {
+      perguntas: perguntasAtivas,
+      baseAnterior: baseAnterior
+    });
     var prontuarioText = global.ClinicalEngine.buildProntuarioText(sp, tri, modo, risks, diff);
 
     var riskKeys = {};
@@ -25,7 +31,28 @@
       riskKeys[risks[r].sourceKey] = risks[r].nivel;
     }
 
+    var importMeta = spState.triagemImportadaMeta;
     var html = '<div class="stack">';
+
+    // 0. Card de Upload do CSV Preenchido pelo Paciente
+    html +=
+      '<div class="card stack">' +
+        '<div class="card-header">' +
+          '<div>' +
+            '<h2 class="card-title">Receber CSV Preenchido pelo Paciente</h2>' +
+            '<p class="card-subtitle">' +
+              (importMeta
+                ? 'Último arquivo carregado: <strong>' + escapeHtml(importMeta.origem) + '</strong> (' + escapeHtml(importMeta.pacienteNome) + ' • ' + (importMeta.modo === "retorno" ? "Retorno" : "1ª Consulta") + ').'
+                : 'Suba o arquivo .csv devolvido pelo paciente para atualizar automaticamente Riscos, Mudanças e Prontuário.') +
+            '</p>' +
+          '</div>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="load-demo-csv">Carregar CSV Exemplo</button>' +
+        '</div>' +
+        '<div class="form-group">' +
+          '<label class="form-label" for="medico-csv-upload">Selecionar arquivo .csv do paciente</label>' +
+          '<input type="file" id="medico-csv-upload" class="form-control" accept=".csv,text/csv">' +
+        '</div>' +
+      '</div>';
 
     // 1. Card de Risco / Manejo (Topo)
     html +=
@@ -124,6 +151,48 @@
 
     html += '</div>';
     container.innerHTML = html;
+
+    var csvUploadEl = container.querySelector("#medico-csv-upload");
+    if (csvUploadEl) {
+      csvUploadEl.addEventListener("change", function () {
+        var file = this.files && this.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            var parsed = global.CsvCodec.parseTriagem(ev.target.result);
+            global.AppState.importTriagemFromCsvPayload(parsed, file.name);
+            ctx.showToast("CSV do paciente importado! Riscos, Mudanças e Prontuário atualizados.");
+          } catch (err) {
+            ctx.showToast("Erro ao ler CSV: " + (err && err.message ? err.message : "arquivo inválido."));
+          }
+        };
+        reader.readAsText(file, "UTF-8");
+      });
+    }
+
+    var demoCsvBtn = container.querySelector('[data-action="load-demo-csv"]');
+    if (demoCsvBtn) {
+      demoCsvBtn.addEventListener("click", function () {
+        var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, spState, "retorno");
+        // Simula alterações reais do paciente no CSV de retorno (incluindo gatilho de risco)
+        for (var idx = 0; idx < payload.perguntas.length; idx++) {
+          var q = payload.perguntas[idx];
+          if (q.id === "queixa") {
+            q.resposta_atual = (q.resposta_anterior ? q.resposta_anterior + " — " : "") + "Piora recente dos sintomas na última semana";
+            q.status_diff = "alterado";
+          } else if (q.secao === "especifica" && q.regraRisco && q.regraRisco.gatilhos && q.regraRisco.gatilhos.length > 0) {
+            q.resposta_atual = q.regraRisco.gatilhos[0];
+            q.status_diff = "alterado";
+            break;
+          }
+        }
+        var csvStr = global.CsvCodec.serializeTriagem(payload);
+        var parsed = global.CsvCodec.parseTriagem(csvStr);
+        global.AppState.importTriagemFromCsvPayload(parsed, "triagem_exemplo_" + sp.id + ".csv");
+        ctx.showToast("CSV de exemplo carregado com alterações e alertas de risco!");
+      });
+    }
 
     var editorEl = container.querySelector("#prontuario-editor");
     if (editorEl) {
