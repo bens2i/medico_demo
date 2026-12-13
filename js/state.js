@@ -33,6 +33,9 @@
 
     return {
       modoTriagem: "retorno",
+      perguntasConfig: deepClone(sp.perguntasEspecificas),
+      baseAnterior: deepClone(sp.triagemBaseAnterior),
+      triagemImportadaMeta: null,
       triagemAtual: {
         queixaAtual: sp.triagemBaseAnterior.queixaAnterior,
         medicamentos: deepClone(sp.triagemBaseAnterior.medicamentos),
@@ -122,7 +125,14 @@
       fresh.theme = saved.theme === "dark" ? "dark" : "light";
       for (var key in fresh.bySpecialty) {
         if (Object.prototype.hasOwnProperty.call(fresh.bySpecialty, key) && saved.bySpecialty[key]) {
-          fresh.bySpecialty[key] = saved.bySpecialty[key];
+          var merged = saved.bySpecialty[key];
+          if (!Array.isArray(merged.perguntasConfig)) {
+            merged.perguntasConfig = fresh.bySpecialty[key].perguntasConfig;
+          }
+          if (!merged.baseAnterior) {
+            merged.baseAnterior = fresh.bySpecialty[key].baseAnterior;
+          }
+          fresh.bySpecialty[key] = merged;
         }
       }
     }
@@ -205,6 +215,76 @@
     }
   }
 
+  function parseListText(text) {
+    return String(text || "")
+      .split(/\n|;/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+  }
+
+  function importTriagemFromCsvPayload(parsedCsv, sourceLabel) {
+    if (!parsedCsv || !parsedCsv.meta || !Array.isArray(parsedCsv.perguntas)) return false;
+    var meta = parsedCsv.meta;
+    if (meta.especialidade_id && getSpecialtyById(meta.especialidade_id)) {
+      state.activeSpecialtyId = meta.especialidade_id;
+    }
+    var sp = getCurrentSpecialty();
+    var spState = getCurrentSpecialtyState();
+    if (!sp || !spState) return false;
+
+    var isRetorno = meta.modo === "retorno";
+    spState.modoTriagem = isRetorno ? "retorno" : "primeira";
+    spState.triagemImportadaMeta = {
+      pacienteNome: meta.paciente_nome || sp.paciente.nome,
+      pacienteIdade: meta.paciente_idade || sp.paciente.idade,
+      modo: meta.modo || "primeira_consulta",
+      dataReferencia: meta.data_referencia || "",
+      origem: sourceLabel || "CSV enviado pelo paciente"
+    };
+
+    var newBaseAnt = deepClone(spState.baseAnterior || sp.triagemBaseAnterior);
+    var newPerguntasConfig = [];
+    var newRespostasEsp = {};
+    var newStatusPerg = {};
+
+    for (var i = 0; i < parsedCsv.perguntas.length; i++) {
+      var q = parsedCsv.perguntas[i];
+      if (q.secao === "base") {
+        if (q.id === "queixa") {
+          if (isRetorno) newBaseAnt.queixaAnterior = q.resposta_anterior || "";
+          spState.triagemAtual.queixaAtual = q.resposta_atual || "";
+          spState.triagemAtual.statusBlocos.queixa = q.status_diff === "alterado" ? "alterar" : "mantem";
+        } else if (q.id === "medicamentos" || q.id === "alergias" || q.id === "condicoesCronicas") {
+          if (isRetorno) newBaseAnt[q.id] = parseListText(q.resposta_anterior);
+          spState.triagemAtual[q.id] = parseListText(q.resposta_atual);
+          spState.triagemAtual.statusBlocos[q.id] = q.status_diff === "alterado" ? "alterar" : "mantem";
+        }
+      } else {
+        newPerguntasConfig.push({
+          id: q.id,
+          label: q.pergunta,
+          tipo: q.tipo_campo || "text",
+          opcoes: Array.isArray(q.opcoes) ? q.opcoes.slice() : [],
+          respostaAnterior: isRetorno ? (q.resposta_anterior || "") : "",
+          regraRisco: q.regraRisco || null
+        });
+        newRespostasEsp[q.id] = q.resposta_atual || "";
+        newStatusPerg[q.id] = q.status_diff === "alterado" ? "alterar" : "mantem";
+      }
+    }
+
+    spState.baseAnterior = newBaseAnt;
+    if (newPerguntasConfig.length > 0) {
+      spState.perguntasConfig = newPerguntasConfig;
+    }
+    spState.triagemAtual.respostasEspecificas = newRespostasEsp;
+    spState.triagemAtual.statusPerguntas = newStatusPerg;
+    spState.prontuarioEditado = null;
+
+    notify();
+    return true;
+  }
+
   function resetDemo() {
     safeClear();
     var currentTheme = state.theme;
@@ -228,6 +308,7 @@
     toggleTheme: toggleTheme,
     setModoTriagem: setModoTriagem,
     updateCurrentSpecialtyState: updateCurrentSpecialtyState,
+    importTriagemFromCsvPayload: importTriagemFromCsvPayload,
     resetDemo: resetDemo
   };
 })(window);

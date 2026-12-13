@@ -47,7 +47,7 @@
     };
   }
 
-  function evaluateRisks(specialty, triagemAtual) {
+  function evaluateRisks(specialty, triagemAtual, perguntasOverride) {
     var risks = [];
     if (!specialty || !triagemAtual) return risks;
 
@@ -66,8 +66,8 @@
       });
     }
 
-    // 2. Regras de risco das perguntas específicas
-    var perguntas = specialty.perguntasEspecificas || [];
+    // 2. Regras de risco das perguntas específicas (suporta perguntas personalizadas do médico)
+    var perguntas = Array.isArray(perguntasOverride) ? perguntasOverride : (specialty.perguntasEspecificas || []);
     var respostas = triagemAtual.respostasEspecificas || {};
 
     for (var i = 0; i < perguntas.length; i++) {
@@ -108,7 +108,8 @@
     return risks;
   }
 
-  function computeClinicalDiff(specialty, triagemAtual, modoTriagem) {
+  function computeClinicalDiff(specialty, triagemAtual, modoTriagem, options) {
+    var opts = options || {};
     var result = {
       modoTriagem: modoTriagem || "retorno",
       changedKeys: {},
@@ -117,7 +118,7 @@
     };
 
     if (!specialty || !triagemAtual) return result;
-    var base = specialty.triagemBaseAnterior;
+    var base = opts.baseAnterior || specialty.triagemBaseAnterior;
 
     // Queixa
     var queixaAnt = String(base.queixaAnterior || "").trim();
@@ -186,7 +187,7 @@
     }
 
     // Perguntas específicas
-    var perguntas = specialty.perguntasEspecificas || [];
+    var perguntas = Array.isArray(opts.perguntas) ? opts.perguntas : (specialty.perguntasEspecificas || []);
     var respostas = triagemAtual.respostasEspecificas || {};
     for (var q = 0; q < perguntas.length; q++) {
       var p = perguntas[q];
