@@ -3,6 +3,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX_HTML = ROOT / "index.html"
+PACIENTE_HTML = ROOT / "paciente.html"
+PATIENT_APP_JS = ROOT / "js" / "patientApp.js"
 LAYOUT_CSS = ROOT / "css" / "layout.css"
 PRINT_CSS = ROOT / "css" / "print.css"
 THEME_CSS = ROOT / "css" / "theme.css"
@@ -10,11 +12,20 @@ HISTORICO_JS = ROOT / "js" / "tabs" / "historico.js"
 
 
 def test_viewport_meta_tag_present():
-    html = INDEX_HTML.read_text(encoding="utf-8")
-    assert re.search(
-        r'<meta\s+name=["\']viewport["\']\s+content=["\']width=device-width,\s*initial-scale=1\.0["\']\s*/?>',
-        html,
-    ), "Meta tag viewport obrigatória ausente em index.html"
+    for html_file in (INDEX_HTML, PACIENTE_HTML):
+        html = html_file.read_text(encoding="utf-8")
+        assert re.search(
+            r'<meta\s+name=["\']viewport["\']\s+content=["\']width=device-width,\s*initial-scale=1\.0["\']\s*/?>',
+            html,
+        ), f"Meta tag viewport obrigatória ausente em {html_file.name}"
+
+
+def test_patient_view_does_not_expose_clinical_risk_rules():
+    html = PACIENTE_HTML.read_text(encoding="utf-8")
+    js = PATIENT_APP_JS.read_text(encoding="utf-8")
+    for forbidden in ("orientacaoManejo", "card-risk", "badge-risk-high", "RISCO ALTO"):
+        assert forbidden not in html, f"Regra clínica '{forbidden}' não deve aparecer em paciente.html"
+        assert forbidden not in js, f"Regra clínica '{forbidden}' não deve ser renderizada em patientApp.js"
 
 
 def test_mobile_first_css_rules():

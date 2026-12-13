@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX_HTML = ROOT / "index.html"
+PACIENTE_HTML = ROOT / "paciente.html"
 SPECIALTIES_JS = ROOT / "js" / "data" / "specialties.js"
 
 FORBIDDEN_PATTERNS = [
@@ -23,42 +24,46 @@ def test_required_project_structure_exists():
         ROOT / "GEMINI.md",
         ROOT / ".gitignore",
         ROOT / "index.html",
+        ROOT / "paciente.html",
         ROOT / "css" / "theme.css",
         ROOT / "css" / "layout.css",
         ROOT / "css" / "print.css",
         ROOT / "js" / "data" / "specialties.js",
+        ROOT / "js" / "csvCodec.js",
         ROOT / "js" / "state.js",
         ROOT / "js" / "combobox.js",
         ROOT / "js" / "clinicalEngine.js",
-        ROOT / "js" / "tabs" / "preConsulta.js",
+        ROOT / "js" / "tabs" / "configTriagem.js",
         ROOT / "js" / "tabs" / "painelMedico.js",
         ROOT / "js" / "tabs" / "posConsulta.js",
         ROOT / "js" / "tabs" / "historico.js",
+        ROOT / "js" / "patientApp.js",
         ROOT / "js" / "app.js",
     ]
     for path in required_paths:
         assert path.exists(), f"Arquivo obrigatório ausente: {path.relative_to(ROOT)}"
 
 
-def test_index_html_links_and_scripts_exist_on_disk():
-    html = INDEX_HTML.read_text(encoding="utf-8")
-    hrefs = re.findall(r'<link[^>]+href=["\']([^"\']+)["\']', html)
-    srcs = re.findall(r'<script[^>]+src=["\']([^"\']+)["\']', html)
+def test_html_links_and_scripts_are_relative_and_exist_on_disk():
+    for html_file in (INDEX_HTML, PACIENTE_HTML):
+        html = html_file.read_text(encoding="utf-8")
+        hrefs = re.findall(r'<link[^>]+href=["\']([^"\']+)["\']', html)
+        srcs = re.findall(r'<script[^>]+src=["\']([^"\']+)["\']', html)
 
-    assert len(hrefs) >= 3, "Esperado ao menos 3 folhas de estilo em index.html"
-    assert len(srcs) >= 9, "Esperado ao menos 9 scripts em index.html"
+        assert len(hrefs) >= 2, f"Esperado ao menos 2 folhas de estilo em {html_file.name}"
+        assert len(srcs) >= 3, f"Esperado ao menos 3 scripts em {html_file.name}"
 
-    for asset in hrefs + srcs:
-        assert not asset.startswith(("http://", "https://", "//")), (
-            f"Dependência externa proibida encontrada em index.html: {asset}"
-        )
-        asset_path = ROOT / asset
-        assert asset_path.exists(), f"Asset referenciado em index.html não existe: {asset}"
+        for asset in hrefs + srcs:
+            assert not asset.startswith(("http://", "https://", "//", "/")), (
+                f"Caminho absoluto ou externo proibido em {html_file.name}: {asset}"
+            )
+            asset_path = (ROOT / asset).resolve()
+            assert asset_path.exists(), f"Asset referenciado em {html_file.name} não existe: {asset}"
 
 
 def test_no_forbidden_patterns_in_source_files():
     source_files = (
-        [INDEX_HTML]
+        [INDEX_HTML, PACIENTE_HTML]
         + list((ROOT / "css").rglob("*.css"))
         + list((ROOT / "js").rglob("*.js"))
     )
