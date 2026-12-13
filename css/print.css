@@ -1,6 +1,63 @@
 /* print.css — Estilos exclusivos @media print para o Kit Pós-Consulta (A4 limpo) */
 @media print {
-  .no-print {
+  @page {
+    size: A4;
+    margin: 18mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11pt;
+    line-height: 1.45;
+  }
+
+  .no-print,
+  .app-header,
+  .app-main,
+  .toast-container {
     display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-doc-header {
+    border-bottom: 2px solid #1e293b;
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+  }
+
+  .print-doc-header h1 {
+    margin: 0 0 4px 0;
+    font-size: 16pt;
+  }
+
+  .print-doc-header p {
+    margin: 2px 0;
+    font-size: 10pt;
+    color: #334155;
+  }
+
+  .print-section {
+    margin-bottom: 14px;
+    page-break-inside: avoid;
+  }
+
+  .print-section h2 {
+    margin: 0 0 6px 0;
+    font-size: 12pt;
+    color: #0f172a;
+  }
+
+  .print-footer {
+    margin-top: 28px;
+    padding-top: 10px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 9pt;
+    color: #475569;
   }
 }
