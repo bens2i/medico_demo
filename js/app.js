@@ -114,7 +114,7 @@
     };
 
     if (state.activeTab === "pre-consulta" && panels["pre-consulta"]) {
-      global.PreConsultaTab.render(panels["pre-consulta"], ctx);
+      global.ConfigTriagemTab.render(panels["pre-consulta"], ctx);
     } else if (state.activeTab === "painel-medico" && panels["painel-medico"]) {
       global.PainelMedicoTab.render(panels["painel-medico"], ctx);
     } else if (state.activeTab === "pos-consulta" && panels["pos-consulta"]) {
