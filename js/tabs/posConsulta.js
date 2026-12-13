@@ -102,7 +102,9 @@
     var sp = ctx.specialty;
     var spState = ctx.specialtyState;
     var pos = spState.posConsulta;
-    var waText = buildWhatsAppMessage(sp, pos);
+    var waText = (pos.textoEditado !== null && pos.textoEditado !== undefined)
+      ? pos.textoEditado
+      : buildWhatsAppMessage(sp, pos);
 
     var html = '<div class="grid-2">';
 
@@ -139,18 +141,18 @@
         '</div>' +
       '</div>';
 
-    // Coluna 2: Prévia WhatsApp + Ações
+    // Coluna 2: Instruções Editáveis + Ações
     html +=
       '<div class="card stack">' +
         '<div class="card-header">' +
           '<div>' +
-            '<h2 class="card-title">Prévia para WhatsApp e Impressão</h2>' +
-            '<p class="card-subtitle">Texto pronto para envio rápido ou impressão limpa em A4.</p>' +
+            '<h2 class="card-title">Instruções</h2>' +
+            '<p class="card-subtitle">Edite livremente o texto abaixo antes de copiar ou imprimir em A4.</p>' +
           '</div>' +
         '</div>' +
-        '<pre class="preview-box" id="whatsapp-preview">' + escapeHtml(waText) + '</pre>' +
+        '<textarea class="form-textarea preview-box" id="whatsapp-preview" rows="14" aria-label="Instruções pós-consulta editáveis">' + escapeHtml(waText) + '</textarea>' +
         '<div class="block-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="copy-whatsapp">Copiar para WhatsApp</button>' +
+          '<button type="button" class="btn btn-primary" data-action="copy-whatsapp">Copiar</button>' +
           '<button type="button" class="btn btn-secondary" data-action="print-kit">Imprimir / PDF Limpo</button>' +
           '<button type="button" class="btn btn-change" data-action="register-history">Registrar no Histórico</button>' +
         '</div>' +
@@ -171,6 +173,7 @@
           if (isChecked && idx === -1) list.push(id);
           if (!isChecked && idx !== -1) list.splice(idx, 1);
           s.posConsulta.kitsSelecionados = list;
+          s.posConsulta.textoEditado = null;
         });
       });
     }
@@ -181,10 +184,11 @@
         var val = this.value;
         global.AppState.updateCurrentSpecialtyState(function (s) {
           s.posConsulta.observacoes = val;
+          s.posConsulta.textoEditado = null;
         }, { silent: true });
         var prevEl = container.querySelector("#whatsapp-preview");
         if (prevEl) {
-          prevEl.textContent = buildWhatsAppMessage(sp, spState.posConsulta);
+          prevEl.value = buildWhatsAppMessage(sp, spState.posConsulta);
         }
       });
     }
@@ -195,14 +199,26 @@
         var val = this.value;
         global.AppState.updateCurrentSpecialtyState(function (s) {
           s.posConsulta.dataRetorno = val;
+          s.posConsulta.textoEditado = null;
         });
+      });
+    }
+
+    var instructionsEl = container.querySelector("#whatsapp-preview");
+    if (instructionsEl) {
+      instructionsEl.addEventListener("input", function () {
+        var val = this.value;
+        global.AppState.updateCurrentSpecialtyState(function (s) {
+          s.posConsulta.textoEditado = val;
+        }, { silent: true });
       });
     }
 
     var copyBtn = container.querySelector('[data-action="copy-whatsapp"]');
     if (copyBtn) {
       copyBtn.addEventListener("click", function () {
-        ctx.copyText(waText, "Kit pós-consulta copiado para o WhatsApp!");
+        var textToCopy = instructionsEl ? instructionsEl.value : waText;
+        ctx.copyText(textToCopy, "Instruções copiadas!");
       });
     }
 
@@ -211,7 +227,18 @@
       printBtn.addEventListener("click", function () {
         var printArea = document.getElementById("print-area");
         if (printArea) {
-          printArea.innerHTML = buildPrintHtml(sp, pos);
+          if (pos.textoEditado && pos.textoEditado.trim()) {
+            printArea.innerHTML =
+              '<div class="print-doc-header">' +
+                '<h1>' + escapeHtml(sp.clinicaFicticia) + '</h1>' +
+                '<p><strong>' + escapeHtml(sp.medicoFicticio) + '</strong> — ' + escapeHtml(sp.crmFicticio) + ' • ' + escapeHtml(sp.nome) + '</p>' +
+                '<p>Paciente: <strong>' + escapeHtml(sp.paciente.nome) + '</strong> (' + escapeHtml(sp.paciente.idade) + ') • Data: ' + getTodayBR() + '</p>' +
+              '</div>' +
+              '<div class="print-section"><p>' + escapeHtml(pos.textoEditado).replace(/\n/g, "<br>") + '</p></div>' +
+              '<div class="print-footer">Documento gerado para orientação pós-consulta (Demonstração Comercial).</div>';
+          } else {
+            printArea.innerHTML = buildPrintHtml(sp, pos);
+          }
         }
         window.print();
       });

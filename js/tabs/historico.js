@@ -34,6 +34,211 @@
     );
   }
 
+  function buildPercentileChartSvg(config) {
+    var W = 520;
+    var H = 230;
+    var padL = 46;
+    var padR = 38;
+    var padT = 18;
+    var padB = 34;
+    var plotW = W - padL - padR;
+    var plotH = H - padT - padB;
+
+    var ages = config.ages;
+    var minAge = ages[0];
+    var maxAge = ages[ages.length - 1];
+    var minY = config.minY;
+    var maxY = config.maxY;
+
+    function xOf(age) {
+      return padL + ((age - minAge) / (maxAge - minAge)) * plotW;
+    }
+    function yOf(val) {
+      return padT + plotH - ((val - minY) / (maxY - minY)) * plotH;
+    }
+
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;" role="img" aria-label="' + escapeHtml(config.title) + '">';
+
+    // Grid horizontal + Y labels
+    var steps = 4;
+    for (var s = 0; s <= steps; s++) {
+      var v = minY + ((maxY - minY) * s) / steps;
+      var y = yOf(v);
+      svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--border-color)" stroke-width="1" />';
+      svg += '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--text-muted)">' + Math.round(v) + '</text>';
+    }
+
+    // X labels (idades)
+    for (var a = 0; a < ages.length; a++) {
+      var ax = xOf(ages[a]);
+      svg += '<text x="' + ax.toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="10" fill="var(--text-muted)">' + ages[a] + 'a</text>';
+    }
+
+    // Curvas de Percentis (P3, P15, P50, P85, P97)
+    var curveStyles = [
+      { key: "p97", label: "P97", color: "#dc2626", dash: "4,3", width: 1.4 },
+      { key: "p85", label: "P85", color: "#d97706", dash: "4,3", width: 1.3 },
+      { key: "p50", label: "P50", color: "#16a34a", dash: "", width: 1.8 },
+      { key: "p15", label: "P15", color: "#d97706", dash: "4,3", width: 1.3 },
+      { key: "p3", label: "P3", color: "#dc2626", dash: "4,3", width: 1.4 }
+    ];
+
+    for (var c = 0; c < curveStyles.length; c++) {
+      var st = curveStyles[c];
+      var vals = config.curves[st.key];
+      var pts = [];
+      for (var i = 0; i < ages.length; i++) {
+        pts.push(xOf(ages[i]).toFixed(1) + "," + yOf(vals[i]).toFixed(1));
+      }
+      svg += '<polyline fill="none" stroke="' + st.color + '" stroke-width="' + st.width + '"' +
+        (st.dash ? ' stroke-dasharray="' + st.dash + '"' : '') +
+        ' points="' + pts.join(" ") + '" />';
+      var lastY = yOf(vals[vals.length - 1]);
+      svg += '<text x="' + (W - padR + 4) + '" y="' + (lastY + 3).toFixed(1) + '" font-size="9.5" font-weight="700" fill="' + st.color + '">' + st.label + '</text>';
+    }
+
+    // Trajetória do Paciente
+    if (config.patientPoints && config.patientPoints.length > 0) {
+      var pPts = [];
+      for (var p = 0; p < config.patientPoints.length; p++) {
+        var pt = config.patientPoints[p];
+        var px = xOf(pt.age);
+        var py = yOf(pt.valor);
+        pPts.push(px.toFixed(1) + "," + py.toFixed(1));
+      }
+      svg += '<polyline fill="none" stroke="var(--primary)" stroke-width="2.6" points="' + pPts.join(" ") + '" />';
+      for (var k = 0; k < config.patientPoints.length; k++) {
+        var pk = config.patientPoints[k];
+        var cx = xOf(pk.age);
+        var cy = yOf(pk.valor);
+        svg += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="4.5" fill="var(--primary)" stroke="var(--bg-surface)" stroke-width="1.5">' +
+          '<title>' + escapeHtml(pk.data) + ': ' + escapeHtml(pk.valor) + ' ' + escapeHtml(config.unit) + '</title></circle>';
+        svg += '<text x="' + cx.toFixed(1) + '" y="' + (cy - 8).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text-primary)">' + escapeHtml(pk.valor) + '</text>';
+      }
+    }
+
+    svg += '</svg>';
+    return svg;
+  }
+
+  function buildGrowthPercentileSection(sp, metricas) {
+    var idadeNum = parseInt(String(sp.paciente.idade || "5"), 10);
+    if (isNaN(idadeNum)) idadeNum = 5;
+    var isPediatric = sp.id === "pediatria" || idadeNum <= 18;
+
+    // Localiza séries de Peso e Estatura/Altura se existirem nas métricas atuais
+    var pesoSerie = null;
+    var estaturaSerie = null;
+    for (var i = 0; i < metricas.length; i++) {
+      var nm = String(metricas[i].nome || "").toLowerCase();
+      if (nm.indexOf("peso") !== -1) pesoSerie = metricas[i].serie;
+      if (nm.indexOf("estatura") !== -1 || nm.indexOf("altura") !== -1) estaturaSerie = metricas[i].serie;
+    }
+
+    // Curvas de referência OMS (2 a 7 anos para Pediatria; faixa de referência etária adulta para demais especialidades)
+    var ages, pesoCurves, estCurves, pesoMinY, pesoMaxY, estMinY, estMaxY;
+    if (isPediatric) {
+      ages = [2, 3, 4, 5, 6, 7];
+      pesoCurves = {
+        p3: [10.0, 11.6, 13.0, 14.5, 16.2, 18.0],
+        p15: [11.0, 12.8, 14.5, 16.2, 18.1, 20.1],
+        p50: [12.2, 14.3, 16.3, 18.3, 20.5, 22.9],
+        p85: [13.7, 16.1, 18.5, 21.0, 23.8, 26.8],
+        p97: [15.1, 17.8, 20.7, 23.8, 27.1, 30.8]
+      };
+      estCurves = {
+        p3: [81, 89, 96, 102, 107, 113],
+        p15: [84, 92, 99, 106, 111, 117],
+        p50: [87, 96, 103, 110, 116, 122],
+        p85: [90, 99, 107, 114, 121, 127],
+        p97: [93, 103, 111, 118, 125, 132]
+      };
+      pesoMinY = 8; pesoMaxY = 32;
+      estMinY = 78; estMaxY = 136;
+    } else {
+      var baseAge = Math.max(20, idadeNum - 2);
+      ages = [baseAge, baseAge + 1, baseAge + 2, baseAge + 3, baseAge + 4];
+      pesoCurves = {
+        p3: [54, 54.5, 55, 55.2, 55.5],
+        p15: [62, 62.4, 62.8, 63, 63.2],
+        p50: [72, 72.5, 73, 73.2, 73.5],
+        p85: [84, 84.5, 85, 85.4, 85.8],
+        p97: [96, 96.5, 97, 97.5, 98]
+      };
+      estCurves = {
+        p3: [156, 156, 156, 155.8, 155.6],
+        p15: [163, 163, 163, 162.8, 162.7],
+        p50: [171, 171, 171, 170.9, 170.8],
+        p85: [179, 179, 179, 178.9, 178.8],
+        p97: [186, 186, 186, 185.9, 185.8]
+      };
+      pesoMinY = 48; pesoMaxY = 104;
+      estMinY = 150; estMaxY = 192;
+    }
+
+    function mapPatientPoints(serie, fallbackVal) {
+      if (!serie || serie.length === 0) {
+        return [{ age: idadeNum, data: sp.paciente.ultimaConsulta, valor: fallbackVal }];
+      }
+      var pts = [];
+      var count = serie.length;
+      for (var j = 0; j < count; j++) {
+        var num = Number(serie[j].valor);
+        if (isNaN(num)) continue;
+        // Distribui pontos recentes até a idade atual
+        var agePos = idadeNum - (count - 1 - j) * 0.5;
+        if (agePos < ages[0]) agePos = ages[0];
+        if (agePos > ages[ages.length - 1]) agePos = ages[ages.length - 1];
+        pts.push({ age: agePos, data: serie[j].data, valor: num });
+      }
+      return pts;
+    }
+
+    var pesoPts = mapPatientPoints(pesoSerie, isPediatric ? 18.5 : 73);
+    var estPts = mapPatientPoints(estaturaSerie, isPediatric ? 110 : 171);
+
+    var pesoSvg = buildPercentileChartSvg({
+      title: "Percentis de Peso por Idade",
+      unit: "kg",
+      ages: ages,
+      minY: pesoMinY,
+      maxY: pesoMaxY,
+      curves: pesoCurves,
+      patientPoints: pesoPts
+    });
+
+    var estSvg = buildPercentileChartSvg({
+      title: "Percentis de Estatura por Idade",
+      unit: "cm",
+      ages: ages,
+      minY: estMinY,
+      maxY: estMaxY,
+      curves: estCurves,
+      patientPoints: estPts
+    });
+
+    return (
+      '<div class="card stack">' +
+        '<div class="card-header">' +
+          '<div>' +
+            '<h2 class="card-title">Gráficos de Percentis por Idade — Peso e Estatura</h2>' +
+            '<p class="card-subtitle">Curvas de referência populacional (P3, P15, P50, P85, P97) com evolução do paciente em azul.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid-2">' +
+          '<div class="metric-card">' +
+            '<strong style="display:block;margin-bottom:6px;">Peso por Idade (kg)</strong>' +
+            pesoSvg +
+          '</div>' +
+          '<div class="metric-card">' +
+            '<strong style="display:block;margin-bottom:6px;">Estatura por Idade (cm)</strong>' +
+            estSvg +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   function render(container, ctx) {
     var sp = ctx.specialty;
     var spState = ctx.specialtyState;
@@ -206,6 +411,9 @@
       html += '</div>';
     }
     html += '</div></div>';
+
+    // 2.5. Gráficos de Percentis por Idade (Peso e Estatura)
+    html += buildGrowthPercentileSection(sp, metricas);
 
     // 3. Linha do Tempo + Novo Registro + Fluxo de Remarcação
     html +=
