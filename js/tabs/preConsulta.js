@@ -80,12 +80,12 @@
       }
     ];
 
-    html += '<div class="card"><div class="card-header"><h3 class="card-title">1. Dados Gerais de Saúde</h3>' +
+    html += '<div class="card"><div class="card-header"><div><h3 class="card-title">1. Dados Gerais de Saúde</h3>' +
       '<p class="card-subtitle">' +
         (isRetorno
           ? 'No modo Retorno, seus dados anteriores já vêm preenchidos. Clique em <strong>Alterar</strong> apenas no que mudou.'
           : 'Preencha todos os campos para sua primeira avaliação completa.') +
-      '</p></div><div class="stack">';
+      '</p></div></div><div class="stack">';
 
     for (var i = 0; i < baseBlocks.length; i++) {
       var b = baseBlocks[i];

@@ -12,9 +12,24 @@ body {
   overflow-x: hidden;
   background-color: var(--bg-page);
   color: var(--text-primary);
+  caret-color: var(--primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
 .container {
@@ -24,13 +39,11 @@ body {
   padding: 0 16px;
 }
 
-/* Header */
+/* Header — estático no mobile para liberar viewport; sticky apenas no desktop */
 .app-header {
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-color);
-  box-shadow: var(--shadow-sm);
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 40;
 }
 
@@ -63,8 +76,9 @@ body {
 
 .brand-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .brand-subtitle {
@@ -215,8 +229,8 @@ body {
 }
 
 .tab-btn.active {
-  background: var(--primary);
-  color: #ffffff;
+  background: var(--primary-soft);
+  color: var(--primary-text);
   border-color: var(--primary);
 }
 
@@ -276,8 +290,25 @@ body {
 
 .btn-sm {
   min-height: 44px;
-  padding: 8px 12px;
+  padding: 8px 14px;
   font-size: 0.84rem;
+}
+
+.btn-sm.btn-primary {
+  background: var(--ok-soft);
+  color: var(--ok-color);
+  border-color: var(--ok-border);
+}
+
+.btn-sm.btn-primary:hover {
+  background: var(--ok-soft);
+  opacity: 0.9;
+}
+
+.segmented-control .btn-primary {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  border-color: var(--primary);
 }
 
 /* Cards & Grid */
@@ -297,57 +328,60 @@ body {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  padding: 16px;
-  box-shadow: var(--shadow-sm);
+  padding: 18px;
 }
 
 .card-header {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .card-title {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.06rem;
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .card-subtitle {
-  margin: 0;
+  margin: 2px 0 0 0;
   font-size: 0.86rem;
   color: var(--text-secondary);
 }
 
-/* Risk & Change Highlight Cards */
+/* Risk & Change Highlight Cards — borda completa semântica sem barra lateral */
 .card-risk {
-  border-left: 5px solid var(--risk-high);
+  border-color: var(--risk-high-border);
   background: var(--bg-surface);
 }
 
 .card-change {
-  border-left: 5px solid var(--change-accent);
+  border-color: var(--change-border);
   background: var(--bg-surface);
 }
 
 .risk-item {
-  padding: 12px;
+  padding: 12px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--risk-high-border);
   background: var(--risk-high-soft);
+  color: var(--risk-high-text);
 }
 
 .risk-item.is-moderado {
   border-color: var(--risk-mod-border);
   background: var(--risk-mod-soft);
+  color: var(--risk-mod-text);
 }
 
 .change-item {
-  padding: 12px;
+  padding: 12px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--change-border);
   background: var(--change-soft);
+  color: var(--change-text);
 }
 
 /* Badges */
@@ -500,6 +534,7 @@ body {
   border-collapse: collapse;
   min-width: 520px;
   font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .exam-table th,
@@ -565,6 +600,7 @@ body {
   border-radius: 6px;
   padding: 8px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Timeline */
@@ -575,10 +611,10 @@ body {
 }
 
 .timeline-item {
-  border-left: 3px solid var(--primary);
-  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  padding: 12px 14px;
   background: var(--bg-subtle);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: var(--radius-sm);
 }
 
 /* Technical Callout */
@@ -586,10 +622,9 @@ body {
   padding: 14px 16px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--info-border);
-  border-left: 5px solid var(--info-accent);
   background: var(--info-soft);
   font-size: 0.88rem;
-  color: var(--text-primary);
+  color: var(--info-text);
 }
 
 .callout-info strong {
@@ -629,6 +664,11 @@ body {
 
 /* Desktop & Tablet >= 768px */
 @media (min-width: 768px) {
+  .app-header {
+    position: sticky;
+    top: 0;
+  }
+
   .header-inner {
     flex-direction: row;
     align-items: center;

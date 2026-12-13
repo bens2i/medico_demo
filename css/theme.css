@@ -5,39 +5,45 @@
   --bg-surface: #ffffff;
   --bg-subtle: #eef2f8;
   --bg-header: #ffffff;
-  --text-primary: #1e293b;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --border-color: #dce3ee;
-  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --border-color: #dbe3ef;
+  --border-strong: #c2cfe0;
 
   /* Primária pastel clínica */
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-soft: #e0edff;
-  --primary-text: #1e40af;
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-soft: #e6f0ff;
+  --primary-text: #1e3a8a;
+  --focus-ring: rgba(29, 78, 216, 0.35);
 
   /* Sucesso / Normal */
-  --ok-color: #15803d;
+  --ok-color: #166534;
   --ok-soft: #dcfce7;
+  --ok-border: #86efac;
 
   /* Camada de Risco / Manejo */
-  --risk-high: #dc2626;
-  --risk-high-soft: #fee2e2;
+  --risk-high: #b91c1c;
+  --risk-high-soft: #fef2f2;
   --risk-high-border: #fca5a5;
+  --risk-high-text: #7f1d1d;
   --risk-mod: #b45309;
-  --risk-mod-soft: #fef3c7;
+  --risk-mod-soft: #fffbeb;
   --risk-mod-border: #fcd34d;
+  --risk-mod-text: #78350f;
 
   /* Camada de Mudança de Rotina / Diff Clínico */
-  --change-accent: #6d28d9;
-  --change-soft: #ede9fe;
+  --change-accent: #5b21b6;
+  --change-soft: #f5f3ff;
   --change-border: #c4b5fd;
+  --change-text: #4c1d95;
 
   /* Nota técnica / Info */
   --info-accent: #0369a1;
-  --info-soft: #e0f2fe;
+  --info-soft: #f0f9ff;
   --info-border: #7dd3fc;
+  --info-text: #0c4a6e;
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
@@ -61,27 +67,33 @@
   --primary-hover: #93c5fd;
   --primary-soft: rgba(96, 165, 250, 0.16);
   --primary-text: #bfdbfe;
+  --focus-ring: rgba(96, 165, 250, 0.45);
 
   --ok-color: #4ade80;
   --ok-soft: rgba(74, 222, 128, 0.15);
+  --ok-border: rgba(74, 222, 128, 0.4);
 
   /* Camada de Risco / Manejo */
   --risk-high: #f87171;
-  --risk-high-soft: rgba(248, 113, 113, 0.16);
-  --risk-high-border: rgba(248, 113, 113, 0.45);
+  --risk-high-soft: rgba(248, 113, 113, 0.14);
+  --risk-high-border: rgba(248, 113, 113, 0.42);
+  --risk-high-text: #fecaca;
   --risk-mod: #fbbf24;
-  --risk-mod-soft: rgba(251, 191, 36, 0.16);
-  --risk-mod-border: rgba(251, 191, 36, 0.45);
+  --risk-mod-soft: rgba(251, 191, 36, 0.14);
+  --risk-mod-border: rgba(251, 191, 36, 0.42);
+  --risk-mod-text: #fde68a;
 
   /* Camada de Mudança de Rotina / Diff Clínico */
   --change-accent: #c4b5fd;
-  --change-soft: rgba(167, 139, 250, 0.18);
-  --change-border: rgba(167, 139, 250, 0.5);
+  --change-soft: rgba(167, 139, 250, 0.16);
+  --change-border: rgba(167, 139, 250, 0.45);
+  --change-text: #ede9fe;
 
   /* Nota técnica / Info */
   --info-accent: #38bdf8;
-  --info-soft: rgba(56, 189, 248, 0.14);
-  --info-border: rgba(56, 189, 248, 0.4);
+  --info-soft: rgba(56, 189, 248, 0.13);
+  --info-border: rgba(56, 189, 248, 0.38);
+  --info-text: #bae6fd;
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
