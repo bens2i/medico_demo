@@ -1,9 +1,12 @@
-/* historico.js — Aba 4: Linha do tempo, Tabela Evolutiva de Exames, Importação Simulada e Remarcação */
+/* historico.js — Aba 4: Linha do tempo, Tabela Evolutiva de Exames, Importação Simulada, Edição Médica e Remarcação */
 (function (global) {
   "use strict";
 
   var showImportPanel = false;
   var showRemarcacaoCard = false;
+  var editingExams = false;
+  var editingMetricIdx = -1;
+  var showAddTimelineForm = false;
 
   function escapeHtml(str) {
     return String(str || "")
@@ -11,6 +14,14 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function getTodayBR() {
+    var d = new Date();
+    var dd = String(d.getDate()).padStart(2, "0");
+    var mm = String(d.getMonth() + 1).padStart(2, "0");
+    var yyyy = d.getFullYear();
+    return dd + "/" + mm + "/" + yyyy;
   }
 
   function buildReceptionWhatsApp(sp) {
@@ -28,10 +39,11 @@
     var spState = ctx.specialtyState;
     var exames = spState.exames;
     var historico = spState.historico || [];
+    var metricas = spState.metricas || sp.metricasHistorico || [];
 
     var html = '<div class="stack">';
 
-    // 1. Tabela Evolutiva de Exames + Botão Importar Laudo Simulado
+    // 1. Tabela Evolutiva de Exames + Botões Editar / Importar Laudo Simulado
     html +=
       '<div class="card stack">' +
         '<div class="card-header">' +
@@ -39,9 +51,14 @@
             '<h2 class="card-title">Tabela Evolutiva de Resultados de Exames</h2>' +
             '<p class="card-subtitle">Comparativo automático frente às faixas de referência e variação em relação ao exame anterior.</p>' +
           '</div>' +
-          '<button type="button" class="btn btn-primary" data-action="toggle-import">' +
-            (exames.laudoImportado ? 'Novo Exame Já Importado' : 'Simular Importação de Novo Exame') +
-          '</button>' +
+          '<div class="block-actions" style="margin-top:0;">' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-edit-exams">' +
+              (editingExams ? 'Cancelar Edição' : 'Editar Valores') +
+            '</button>' +
+            '<button type="button" class="btn btn-primary" data-action="toggle-import">' +
+              (exames.laudoImportado ? 'Novo Exame Já Importado' : 'Simular Importação de Novo Exame') +
+            '</button>' +
+          '</div>' +
         '</div>';
 
     // Painel de Conferência Rápida (quando aberto)
@@ -100,20 +117,35 @@
 
       for (var c = 0; c < exames.datas.length; c++) {
         var val = bio.valores[c];
-        var prevVal = c > 0 ? bio.valores[c - 1] : undefined;
-        var ev = global.ClinicalEngine.evaluateExamValue(val, bio.refMin, bio.refMax, prevVal);
-        var badgeClass = ev.status === "alto" ? "badge-risk-high" : (ev.status === "baixo" ? "badge-risk-mod" : "badge-ok");
-        html +=
-          '<td>' +
-            '<span class="exam-cell-val">' + escapeHtml(val) + '</span>' +
-            '<span class="badge ' + badgeClass + '">' + ev.statusLabel + '</span>' +
-            (ev.trend ? '<span class="exam-trend" title="Variação em relação ao exame anterior">' + ev.trend + '</span>' : '') +
-          '</td>';
+        if (editingExams) {
+          html +=
+            '<td>' +
+              '<input type="number" step="any" class="form-control" style="min-width:88px;padding:6px 8px;" ' +
+                'data-edit-exam-bio="' + i + '" data-edit-exam-col="' + c + '" value="' + escapeHtml(val) + '">' +
+            '</td>';
+        } else {
+          var prevVal = c > 0 ? bio.valores[c - 1] : undefined;
+          var ev = global.ClinicalEngine.evaluateExamValue(val, bio.refMin, bio.refMax, prevVal);
+          var badgeClass = ev.status === "alto" ? "badge-risk-high" : (ev.status === "baixo" ? "badge-risk-mod" : "badge-ok");
+          html +=
+            '<td>' +
+              '<span class="exam-cell-val">' + escapeHtml(val) + '</span>' +
+              '<span class="badge ' + badgeClass + '">' + ev.statusLabel + '</span>' +
+              (ev.trend ? '<span class="exam-trend" title="Variação em relação ao exame anterior">' + ev.trend + '</span>' : '') +
+            '</td>';
+        }
       }
       html += '</tr>';
     }
 
     html += '</tbody></table></div>';
+
+    if (editingExams) {
+      html +=
+        '<div class="block-actions">' +
+          '<button type="button" class="btn btn-primary" data-action="save-edit-exams">Salvar Valores da Tabela</button>' +
+        '</div>';
+    }
 
     // Nota Técnica Obrigatória sobre Agente de IA
     html +=
@@ -124,23 +156,30 @@
 
     html += '</div>';
 
-    // 2. Indicadores de Evolução (Métricas)
+    // 2. Indicadores de Evolução Clínica (Editáveis pelo Médico — ex: Peso, Altura, PA)
     html +=
       '<div class="card stack">' +
         '<div class="card-header">' +
           '<div>' +
             '<h2 class="card-title">Indicadores de Evolução Clínica</h2>' +
-            '<p class="card-subtitle">Acompanhamento longitudinal dos últimos 12–18 meses.</p>' +
+            '<p class="card-subtitle">Acompanhamento longitudinal preenchido e atualizado pelo médico em consulta (ex: peso, estatura, PA, escores).</p>' +
           '</div>' +
         '</div>' +
         '<div class="grid-2">';
 
-    for (var m = 0; m < sp.metricasHistorico.length; m++) {
-      var met = sp.metricasHistorico[m];
+    for (var m = 0; m < metricas.length; m++) {
+      var met = metricas[m];
+      var isEditingThis = editingMetricIdx === m;
       html +=
-        '<div class="metric-card">' +
-          '<strong>' + escapeHtml(met.nome) + ' (' + escapeHtml(met.unidade) + ')</strong>' +
+        '<div class="metric-card stack">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '<strong>' + escapeHtml(met.nome) + ' (' + escapeHtml(met.unidade) + ')</strong>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-edit-metric" data-metric-idx="' + m + '">' +
+              (isEditingThis ? 'Fechar' : '+ Atualizar / Editar') +
+            '</button>' +
+          '</div>' +
           '<div class="metric-series">';
+
       for (var s = 0; s < met.serie.length; s++) {
         var pt = met.serie[s];
         html +=
@@ -149,11 +188,26 @@
             '<div style="font-size:1.05rem;font-weight:700;">' + escapeHtml(pt.valor) + '</div>' +
           '</div>';
       }
-      html += '</div></div>';
+      html += '</div>';
+
+      if (isEditingThis) {
+        html +=
+          '<div class="stack" style="padding-top:8px;border-top:1px solid var(--border-color);">' +
+            '<div style="font-size:0.84rem;font-weight:600;">Adicionar nova medição (' + escapeHtml(met.unidade) + '):</div>' +
+            '<div class="grid-2">' +
+              '<input type="text" class="form-control" id="new-metric-date-' + m + '" value="' + getTodayBR() + '" placeholder="DD/MM/AAAA" aria-label="Data da medição">' +
+              '<input type="text" class="form-control" id="new-metric-val-' + m + '" placeholder="Novo valor (ex: 72.5)" aria-label="Valor da medição">' +
+            '</div>' +
+            '<div class="block-actions" style="margin-top:0;">' +
+              '<button type="button" class="btn btn-primary btn-sm" data-action="add-metric-point" data-metric-idx="' + m + '">Salvar Nova Medição</button>' +
+            '</div>' +
+          '</div>';
+      }
+      html += '</div>';
     }
     html += '</div></div>';
 
-    // 3. Linha do Tempo + Fluxo de Remarcação
+    // 3. Linha do Tempo + Novo Registro + Fluxo de Remarcação
     html +=
       '<div class="card stack">' +
         '<div class="card-header">' +
@@ -161,8 +215,41 @@
             '<h2 class="card-title">Linha do Tempo do Paciente</h2>' +
             '<p class="card-subtitle">Consultas, retornos, exames importados e kits enviados.</p>' +
           '</div>' +
-          '<button type="button" class="btn btn-change" data-action="toggle-remarcacao">Agendar Retorno e Enviar Nova Triagem</button>' +
+          '<div class="block-actions" style="margin-top:0;">' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-add-timeline">' +
+              (showAddTimelineForm ? 'Cancelar Registro' : '+ Novo Registro') +
+            '</button>' +
+            '<button type="button" class="btn btn-change" data-action="toggle-remarcacao">Agendar Retorno e Enviar Nova Triagem</button>' +
+          '</div>' +
         '</div>';
+
+    if (showAddTimelineForm) {
+      html +=
+        '<div class="card card-change stack" id="add-timeline-panel">' +
+          '<h3 class="card-title">Adicionar Registro na Linha do Tempo</h3>' +
+          '<div class="grid-2">' +
+            '<div class="form-group">' +
+              '<label class="form-label" for="tl-date">Data (DD/MM/AAAA)</label>' +
+              '<input type="text" id="tl-date" class="form-control" value="' + getTodayBR() + '">' +
+            '</div>' +
+            '<div class="form-group">' +
+              '<label class="form-label" for="tl-type">Tipo</label>' +
+              '<select id="tl-type" class="form-select">' +
+                '<option value="Consulta">Consulta</option>' +
+                '<option value="Retorno" selected>Retorno</option>' +
+                '<option value="Kit Enviado">Kit Enviado</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-group">' +
+            '<label class="form-label" for="tl-resumo">Resumo clínico do atendimento</label>' +
+            '<textarea id="tl-resumo" class="form-textarea" placeholder="Ex: Peso aferido em consulta, ajuste de dose e solicitação de exames..."></textarea>' +
+          '</div>' +
+          '<div class="block-actions">' +
+            '<button type="button" class="btn btn-primary" data-action="save-timeline-entry">Adicionar à Linha do Tempo</button>' +
+          '</div>' +
+        '</div>';
+    }
 
     if (showRemarcacaoCard) {
       var msgRec = buildReceptionWhatsApp(sp);
@@ -198,7 +285,41 @@
     html += '</div>';
     container.innerHTML = html;
 
-    // Bind events
+    // Bind events — Editar Exames
+    var editExamsBtn = container.querySelector('[data-action="toggle-edit-exams"]');
+    if (editExamsBtn) {
+      editExamsBtn.addEventListener("click", function () {
+        editingExams = !editingExams;
+        render(container, ctx);
+      });
+    }
+
+    var saveExamsBtn = container.querySelector('[data-action="save-edit-exams"]');
+    if (saveExamsBtn) {
+      saveExamsBtn.addEventListener("click", function () {
+        var examInputs = container.querySelectorAll("[data-edit-exam-bio]");
+        var updates = [];
+        for (var idx = 0; idx < examInputs.length; idx++) {
+          updates.push({
+            bioIdx: Number(examInputs[idx].getAttribute("data-edit-exam-bio")),
+            colIdx: Number(examInputs[idx].getAttribute("data-edit-exam-col")),
+            val: Number(examInputs[idx].value)
+          });
+        }
+        editingExams = false;
+        global.AppState.updateCurrentSpecialtyState(function (s) {
+          for (var u = 0; u < updates.length; u++) {
+            var up = updates[u];
+            if (!isNaN(up.val) && s.exames.biomarcadores[up.bioIdx]) {
+              s.exames.biomarcadores[up.bioIdx].valores[up.colIdx] = up.val;
+            }
+          }
+        });
+        ctx.showToast("Valores de exames atualizados!");
+      });
+    }
+
+    // Bind events — Importação Simulada
     var importBtn = container.querySelector('[data-action="toggle-import"]');
     if (importBtn) {
       importBtn.addEventListener("click", function () {
@@ -248,6 +369,74 @@
       });
     }
 
+    // Bind events — Métricas (Peso, Altura, PA, etc.)
+    var metricBtns = container.querySelectorAll('[data-action="toggle-edit-metric"]');
+    for (var mb = 0; mb < metricBtns.length; mb++) {
+      metricBtns[mb].addEventListener("click", function () {
+        var idx = Number(this.getAttribute("data-metric-idx"));
+        editingMetricIdx = editingMetricIdx === idx ? -1 : idx;
+        render(container, ctx);
+      });
+    }
+
+    var addMetricBtns = container.querySelectorAll('[data-action="add-metric-point"]');
+    for (var am = 0; am < addMetricBtns.length; am++) {
+      addMetricBtns[am].addEventListener("click", function () {
+        var idx = Number(this.getAttribute("data-metric-idx"));
+        var dateEl = container.querySelector("#new-metric-date-" + idx);
+        var valEl = container.querySelector("#new-metric-val-" + idx);
+        var newDate = dateEl ? dateEl.value.trim() : getTodayBR();
+        var newVal = valEl ? valEl.value.trim() : "";
+        if (!newVal) {
+          ctx.showToast("Informe o valor da medição antes de salvar.");
+          return;
+        }
+        editingMetricIdx = -1;
+        global.AppState.updateCurrentSpecialtyState(function (s, spec) {
+          if (!s.metricas) {
+            s.metricas = JSON.parse(JSON.stringify(spec.metricasHistorico || []));
+          }
+          if (s.metricas[idx]) {
+            s.metricas[idx].serie.push({ data: newDate || getTodayBR(), valor: newVal });
+          }
+        });
+        ctx.showToast("Nova medição registrada com sucesso!");
+      });
+    }
+
+    // Bind events — Novo Registro na Linha do Tempo
+    var toggleTlBtn = container.querySelector('[data-action="toggle-add-timeline"]');
+    if (toggleTlBtn) {
+      toggleTlBtn.addEventListener("click", function () {
+        showAddTimelineForm = !showAddTimelineForm;
+        render(container, ctx);
+      });
+    }
+
+    var saveTlBtn = container.querySelector('[data-action="save-timeline-entry"]');
+    if (saveTlBtn) {
+      saveTlBtn.addEventListener("click", function () {
+        var dVal = (container.querySelector("#tl-date").value || "").trim() || getTodayBR();
+        var tVal = container.querySelector("#tl-type").value || "Retorno";
+        var rVal = (container.querySelector("#tl-resumo").value || "").trim();
+        if (!rVal) {
+          ctx.showToast("Escreva um resumo clínico antes de adicionar à linha do tempo.");
+          return;
+        }
+        showAddTimelineForm = false;
+        global.AppState.updateCurrentSpecialtyState(function (s) {
+          s.historico.push({
+            data: dVal,
+            tipo: tVal,
+            resumo: rVal,
+            destaques: ["Registro manual do médico"]
+          });
+        });
+        ctx.showToast("Registro adicionado à linha do tempo!");
+      });
+    }
+
+    // Bind events — Remarcação
     var remBtn = container.querySelector('[data-action="toggle-remarcacao"]');
     if (remBtn) {
       remBtn.addEventListener("click", function () {

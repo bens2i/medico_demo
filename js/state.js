@@ -54,6 +54,8 @@
         laudoImportado: false
       },
       historico: deepClone(sp.historicoInicial),
+      metricas: deepClone(sp.metricasHistorico),
+      prontuarioEditado: null,
       posConsulta: {
         kitsSelecionados: defaultKits,
         observacoes: "",
@@ -192,11 +194,15 @@
     notify();
   }
 
-  function updateCurrentSpecialtyState(updaterFn) {
+  function updateCurrentSpecialtyState(updaterFn, options) {
     var spState = getCurrentSpecialtyState();
     if (!spState || typeof updaterFn !== "function") return;
     updaterFn(spState, getCurrentSpecialty());
-    notify();
+    if (options && options.silent) {
+      safeSave(state);
+    } else {
+      notify();
+    }
   }
 
   function resetDemo() {

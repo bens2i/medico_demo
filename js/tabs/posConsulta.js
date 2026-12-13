@@ -181,7 +181,11 @@
         var val = this.value;
         global.AppState.updateCurrentSpecialtyState(function (s) {
           s.posConsulta.observacoes = val;
-        });
+        }, { silent: true });
+        var prevEl = container.querySelector("#whatsapp-preview");
+        if (prevEl) {
+          prevEl.textContent = buildWhatsAppMessage(sp, spState.posConsulta);
+        }
       });
     }
 

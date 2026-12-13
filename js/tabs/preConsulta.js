@@ -228,7 +228,7 @@
         global.AppState.updateCurrentSpecialtyState(function (s) {
           if (key === "queixa") s.triagemAtual.queixaAtual = val;
           else s.triagemAtual[key] = parseListText(val);
-        });
+        }, { silent: true });
       });
     }
 
@@ -253,14 +253,17 @@
 
     var qInputs = container.querySelectorAll("[data-question-id]");
     for (var qi = 0; qi < qInputs.length; qi++) {
-      var evName = qInputs[qi].tagName === "SELECT" || qInputs[qi].type === "radio" ? "change" : "input";
-      qInputs[qi].addEventListener(evName, function () {
-        var qid = this.getAttribute("data-question-id");
-        var val = this.value;
-        global.AppState.updateCurrentSpecialtyState(function (s) {
-          s.triagemAtual.respostasEspecificas[qid] = val;
+      var isTextLike = qInputs[qi].tagName === "TEXTAREA" || qInputs[qi].type === "text";
+      var evName = isTextLike ? "input" : "change";
+      (function (silentMode) {
+        qInputs[qi].addEventListener(evName, function () {
+          var qid = this.getAttribute("data-question-id");
+          var val = this.value;
+          global.AppState.updateCurrentSpecialtyState(function (s) {
+            s.triagemAtual.respostasEspecificas[qid] = val;
+          }, { silent: silentMode });
         });
-      });
+      })(isTextLike);
     }
 
     var goBtn = container.querySelector('[data-action="go-painel-medico"]');

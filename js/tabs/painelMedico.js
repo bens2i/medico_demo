@@ -102,26 +102,54 @@
     }
     html += '</div></div>';
 
-    // 3. Texto Limpo para Prontuário (1 clique)
+    // 3. Texto Editável para Prontuário (1 clique)
+    var textoAtualProntuario = (spState.prontuarioEditado !== null && spState.prontuarioEditado !== undefined)
+      ? spState.prontuarioEditado
+      : prontuarioText;
+
     html +=
       '<div class="card">' +
         '<div class="card-header">' +
           '<div>' +
             '<h2 class="card-title">Resumo Estruturado para o Prontuário</h2>' +
-            '<p class="card-subtitle">Pronto para colar no prontuário eletrônico atual da clínica em 1 clique.</p>' +
+            '<p class="card-subtitle">Você pode editar livremente abaixo para incluir achados e condutas da consulta antes de copiar.</p>' +
           '</div>' +
-          '<button type="button" class="btn btn-primary" data-action="copy-prontuario">Copiar para o Prontuário</button>' +
+          '<div class="block-actions" style="margin-top:0;">' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="reset-prontuario">Restaurar Automático</button>' +
+            '<button type="button" class="btn btn-primary" data-action="copy-prontuario">Copiar para o Prontuário</button>' +
+          '</div>' +
         '</div>' +
-        '<pre class="preview-box" id="prontuario-preview">' + escapeHtml(prontuarioText) + '</pre>' +
+        '<textarea class="form-textarea preview-box" id="prontuario-editor" rows="16" aria-label="Resumo editável para o prontuário">' + escapeHtml(textoAtualProntuario) + '</textarea>' +
       '</div>';
 
     html += '</div>';
     container.innerHTML = html;
 
+    var editorEl = container.querySelector("#prontuario-editor");
+    if (editorEl) {
+      editorEl.addEventListener("input", function () {
+        var val = this.value;
+        global.AppState.updateCurrentSpecialtyState(function (s) {
+          s.prontuarioEditado = val;
+        }, { silent: true });
+      });
+    }
+
+    var resetProntBtn = container.querySelector('[data-action="reset-prontuario"]');
+    if (resetProntBtn) {
+      resetProntBtn.addEventListener("click", function () {
+        global.AppState.updateCurrentSpecialtyState(function (s) {
+          s.prontuarioEditado = null;
+        });
+        ctx.showToast("Resumo restaurado a partir dos dados da triagem.");
+      });
+    }
+
     var copyBtn = container.querySelector('[data-action="copy-prontuario"]');
     if (copyBtn) {
       copyBtn.addEventListener("click", function () {
-        ctx.copyText(prontuarioText, "Resumo copiado para o prontuário!");
+        var textToCopy = editorEl ? editorEl.value : textoAtualProntuario;
+        ctx.copyText(textToCopy, "Resumo copiado para o prontuário!");
       });
     }
   }
