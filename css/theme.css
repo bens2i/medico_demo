@@ -1,0 +1,7 @@
+/* theme.css — Variáveis de cores (Claro/Escuro pastel + tokens de Risco e Mudança) */
+:root {
+  --bg-page: #f7f9fc;
+  --risk-high: #dc2626;
+  --risk-mod: #d97706;
+  --change-accent: #4f46e5;
+}

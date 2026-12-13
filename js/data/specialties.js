@@ -1,0 +1,1 @@
+window.SPECIALTIES_DATA = [];

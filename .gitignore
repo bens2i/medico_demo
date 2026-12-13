@@ -1,0 +1,16 @@
+# Python / Pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Environment & Secrets
+.env
+.env.*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp

@@ -1,0 +1,6 @@
+/* print.css — Estilos exclusivos @media print para o Kit Pós-Consulta (A4 limpo) */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jornada do Paciente — Demo Comercial para Consultórios</title>
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/print.css" media="print">
+</head>
+<body>
+  <header class="app-header no-print">
+    <div class="container header-inner">
+      <div class="brand-block">
+        <span class="brand-badge">Demo Clínica</span>
+        <h1 class="brand-title">Jornada do Paciente</h1>
+        <p class="brand-subtitle" id="clinic-meta">Carregando especialidade...</p>
+      </div>
+
+      <div class="header-controls">
+        <div class="combobox-wrapper" id="specialty-combobox"></div>
+        <div class="header-actions">
+          <button type="button" id="btn-theme-toggle" class="btn btn-secondary" aria-label="Alternar tema claro ou escuro">
+            Tema Escuro
+          </button>
+          <button type="button" id="btn-reset-demo" class="btn btn-outline-danger" aria-label="Resetar demonstração">
+            Resetar Demo
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <nav class="tabs-nav container" role="tablist" aria-label="Etapas da Jornada do Paciente">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="pre-consulta" id="tab-btn-pre-consulta">
+        1. Pré-Consulta
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="painel-medico" id="tab-btn-painel-medico">
+        2. Painel do Médico
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="pos-consulta" id="tab-btn-pos-consulta">
+        3. Pós-Consulta
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="historico" id="tab-btn-historico">
+        4. Histórico e Exames
+      </button>
+    </nav>
+  </header>
+
+  <main class="container app-main">
+    <section id="panel-pre-consulta" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-pre-consulta"></section>
+    <section id="panel-painel-medico" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-painel-medico" hidden></section>
+    <section id="panel-pos-consulta" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-pos-consulta" hidden></section>
+    <section id="panel-historico" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-historico" hidden></section>
+  </main>
+
+  <section id="print-area" class="print-only" aria-hidden="true"></section>
+
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+  <script src="js/data/specialties.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/clinicalEngine.js"></script>
+  <script src="js/combobox.js"></script>
+  <script src="js/tabs/preConsulta.js"></script>
+  <script src="js/tabs/painelMedico.js"></script>
+  <script src="js/tabs/posConsulta.js"></script>
+  <script src="js/tabs/historico.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
