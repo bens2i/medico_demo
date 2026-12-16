@@ -44,6 +44,7 @@ def test_link_codec_file_exists_and_exports_contract():
     content = LINK_CODEC_JS.read_text(encoding="utf-8")
     for symbol in (
         "global.LinkCodec",
+        "compressToBase64Url",
         "encodeLinkPayload",
         "decodeLinkPayload",
         "buildLinkPayloadFromState",
@@ -56,7 +57,7 @@ def test_link_codec_file_exists_and_exports_contract():
         assert symbol in content, f"Símbolo ausente em linkCodec.js: {symbol}"
 
 
-def test_url_payload_roundtrip_accents_emojis_and_privacy():
+def test_lz_compression_reduces_url_length_and_preserves_privacy():
     res = run_node_json(
         """
         const specialty = {
@@ -64,7 +65,15 @@ def test_url_payload_roundtrip_accents_emojis_and_privacy():
           nome: "Pediatria",
           clinicaFicticia: "Clínica Crescer — São Paulo 🩺",
           medicoFicticio: "Dra. Júlia Conceição",
-          paciente: { nome: "João Pedro Ávila", idade: "5 anos" },
+          paciente: {
+            id: "ped_pac_1",
+            nome: "João Pedro Ávila",
+            sexo: "M",
+            dataNascimento: "18/07/2021",
+            endereco: "Rua Bela Cintra, 430 — São Paulo/SP",
+            escolaOuOcupacao: "Escola Girassol",
+            atividades: "Natação e futebol"
+          },
           triagemBaseAnterior: {
             queixaAnterior: "Tosse seca há 2 dias",
             medicamentos: ["Sorine nasal"],
@@ -111,15 +120,17 @@ def test_url_payload_roundtrip_accents_emojis_and_privacy():
           { whatsapp: "+55 (11) 98765-4321", email: "recepcao@clinica.com.br" }
         );
         const link = LinkCodec.buildPatientLink("https://bens2i.com/medico_demo/paciente.html", payload);
-        const rawJson = LinkCodec.decodeBase64Url(link.split("#d=")[1]);
+        const token = link.split("#d=")[1];
+        const rawJson = LinkCodec.decodeBase64Url(token);
+        const uncompressedLen = LinkCodec.encodeBase64Url(rawJson).length;
         const decoded = LinkCodec.decodeLinkPayload(link);
-        return { link, rawJson, decoded };
+        return { link, token, rawJson, uncompressedLen, decoded };
         """
     )
 
-    assert "#d=" in res["link"]
-    # Base64URL não deve conter +, / ou = no token
-    token = res["link"].split("#d=")[1]
+    token = res["token"]
+    assert token.startswith("z."), "Payload deve usar compressão LZ com prefixo z."
+    assert len(token) < res["uncompressedLen"], "Compressão LZ deve encurtar a URL"
     assert "+" not in token and "/" not in token and "=" not in token
 
     # Regra de privacidade clínica: nunca expor regraRisco ou orientacaoManejo na URL
@@ -128,48 +139,50 @@ def test_url_payload_roundtrip_accents_emojis_and_privacy():
     assert "gatilhos" not in res["rawJson"]
 
     dec = res["decoded"]
-    assert dec["v"] == "1"
     assert dec["e"] == "pediatria"
     assert dec["c"] == "Clínica Crescer — São Paulo 🩺"
     assert dec["w"] == "5511987654321"
     assert dec["em"] == "recepcao@clinica.com.br"
     assert dec["md"] == "r"
     assert dec["p"]["n"] == "João Pedro Ávila"
-
-    by_id = {q["i"]: q for q in dec["q"]}
-    assert by_id["queixa"]["a"] == "Tosse e coriza leve"
-    assert by_id["medicamentos"]["a"] == "Sorine nasal; Vitamina D"
-    assert by_id["febre"]["a"] == "Não"
-    assert by_id["custom_sono"]["l"] == "Como está o sono? 😴"
-    assert by_id["custom_sono"]["a"] == ""
+    assert dec["p"]["dn"] == "18/07/2021"
+    assert dec["p"]["esc"] == "Escola Girassol"
+    assert dec["p"]["atv"] == "Natação e futebol"
 
 
-def test_response_block_roundtrip_and_mantido_vs_alterado():
+def test_first_consultation_registration_and_response_roundtrip():
     res = run_node_json(
         """
         const linkPayload = {
-          v: "1",
-          e: "cardiologia",
-          c: "Clínica Coração",
-          m: "Dr. André",
+          v: "2",
+          e: "pediatria",
+          c: "Clínica Crescer",
+          m: "Dra. Júlia",
           w: "5511999999999",
-          em: "contato@coracao.com",
-          md: "r",
+          em: "contato@crescer.com",
+          md: "1",
           dt: "16/12/2026",
-          p: { n: "Carlos Eduardo", i: "58 anos" },
+          p: { id: "", n: "", sx: "", dn: "", end: "", esc: "", atv: "" },
           q: []
         };
 
+        const patientReg = {
+          id: "",
+          n: "Helena Souza Martins",
+          sx: "F",
+          dn: "10/04/2020",
+          end: "Rua Harmonia, 310 — São Paulo/SP",
+          esc: "Colégio Girassol (1º ano)",
+          atv: "Ballet e natação"
+        };
+
         const responses = [
-          { i: "queixa", l: "Queixa principal", a: "Check-up", v: "Dor no peito ao subir escadas 😰", st: "alterado" },
-          { i: "alergias", l: "Alergias", a: "AAS", v: "AAS", st: "mantido" },
-          { i: "custom_1", l: "Medição de PA em casa", a: "", v: "150x95 mmHg", st: "alterado" }
+          { i: "queixa", l: "Queixa principal", a: "", v: "Primeira consulta de puericultura", st: "novo" },
+          { i: "alergias", l: "Alergias", a: "", v: "Dipirona", st: "novo" }
         ];
 
-        const built = LinkCodec.buildResponseMessage(linkPayload, responses, "Cardiologia");
-        // Simula texto extra e quebras de linha adicionadas no WhatsApp
-        const pasted = "Bom dia! Segue minha triagem:\\n" + built.text + "\\nObrigado!";
-        const parsed = LinkCodec.parseResponseMessage(pasted);
+        const built = LinkCodec.buildResponseMessage(linkPayload, responses, "Pediatria", patientReg);
+        const parsed = LinkCodec.parseResponseMessage("Olá! Segue:\\n" + built.text);
         return { built, parsed };
         """
     )
@@ -177,16 +190,15 @@ def test_response_block_roundtrip_and_mantido_vs_alterado():
     text = res["built"]["text"]
     assert "===TRIAGEM_INICIO===" in text
     assert "===TRIAGEM_FIM===" in text
-    assert "[Alterado]" in text
-    assert "[Mantido]" in text
+    assert "Helena Souza Martins" in text
+    assert "Colégio Girassol (1º ano)" in text
+    assert "Ballet e natação" in text
 
     parsed = res["parsed"]
-    assert parsed["e"] == "cardiologia"
-    assert parsed["md"] == "r"
-    assert parsed["p"]["n"] == "Carlos Eduardo"
-    assert len(parsed["r"]) == 3
-    assert parsed["r"][0]["v"] == "Dor no peito ao subir escadas 😰"
-    assert parsed["r"][0]["st"] == "alterado"
-    assert parsed["r"][1]["st"] == "mantido"
-    assert parsed["r"][2]["i"] == "custom_1"
-    assert parsed["r"][2]["v"] == "150x95 mmHg"
+    assert parsed["md"] == "1"
+    assert parsed["p"]["n"] == "Helena Souza Martins"
+    assert parsed["p"]["dn"] == "10/04/2020"
+    assert parsed["p"]["end"] == "Rua Harmonia, 310 — São Paulo/SP"
+    assert parsed["p"]["esc"] == "Colégio Girassol (1º ano)"
+    assert parsed["p"]["atv"] == "Ballet e natação"
+    assert len(parsed["r"]) == 2

@@ -1,10 +1,11 @@
-/* linkCodec.js — Codificação/decodificação compacta Base64URL (#d=...) e bloco estruturado WhatsApp/E-mail */
+/* linkCodec.js — Compressão LZ leve + Base64URL para #d=... e bloco estruturado WhatsApp/E-mail */
 (function (global) {
   "use strict";
 
   var START_MARKER = "===TRIAGEM_INICIO===";
   var END_MARKER = "===TRIAGEM_FIM===";
   var WA_SAFE_LIMIT = 1800;
+  var LZ_PREFIX = "z.";
 
   function getTodayBR() {
     var d = new Date();
@@ -18,54 +19,172 @@
     return String(phone || "").replace(/\D+/g, "");
   }
 
-  function utf8ToBase64(str) {
-    if (typeof TextEncoder === "function" && typeof btoa === "function") {
-      var bytes = new TextEncoder().encode(str);
+  function stringToUtf8Bytes(str) {
+    if (typeof TextEncoder === "function") {
+      return new TextEncoder().encode(str);
+    }
+    if (typeof Buffer === "function") {
+      return new Uint8Array(Buffer.from(str, "utf8"));
+    }
+    var bin = unescape(encodeURIComponent(str));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  }
+
+  function utf8BytesToString(bytes) {
+    if (typeof TextDecoder === "function") {
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+    if (typeof Buffer === "function") {
+      return Buffer.from(bytes).toString("utf8");
+    }
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    return decodeURIComponent(escape(bin));
+  }
+
+  function bytesToBase64Url(bytes) {
+    var b64;
+    if (typeof btoa === "function") {
       var bin = "";
       for (var i = 0; i < bytes.length; i++) {
         bin += String.fromCharCode(bytes[i]);
       }
-      return btoa(bin);
+      b64 = btoa(bin);
+    } else if (typeof Buffer === "function") {
+      b64 = Buffer.from(bytes).toString("base64");
+    } else {
+      throw new Error("Base64 não suportado neste ambiente.");
     }
-    if (typeof Buffer === "function") {
-      return Buffer.from(str, "utf8").toString("base64");
-    }
-    return btoa(unescape(encodeURIComponent(str)));
+    return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
-  function base64ToUtf8(b64) {
-    if (typeof TextDecoder === "function" && typeof atob === "function") {
-      var bin = atob(b64);
-      var bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) {
-        bytes[i] = bin.charCodeAt(i);
-      }
-      return new TextDecoder("utf-8").decode(bytes);
-    }
-    if (typeof Buffer === "function") {
-      return Buffer.from(b64, "base64").toString("utf8");
-    }
-    return decodeURIComponent(escape(atob(b64)));
-  }
-
-  function encodeBase64Url(str) {
-    return utf8ToBase64(String(str || ""))
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/, "");
-  }
-
-  function decodeBase64Url(token) {
+  function base64UrlToBytes(token) {
     var clean = String(token || "").replace(/\s+/g, "");
     var b64 = clean.replace(/-/g, "+").replace(/_/g, "/");
     while (b64.length % 4 !== 0) {
       b64 += "=";
     }
-    return base64ToUtf8(b64);
+    if (typeof atob === "function") {
+      var bin = atob(b64);
+      var out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) {
+        out[i] = bin.charCodeAt(i);
+      }
+      return out;
+    }
+    if (typeof Buffer === "function") {
+      return new Uint8Array(Buffer.from(b64, "base64"));
+    }
+    throw new Error("Base64 decode não suportado neste ambiente.");
+  }
+
+  // LZSS leve sobre bytes UTF-8: janela 4095 bytes, match 3..18 bytes
+  function lzCompressBytes(input) {
+    var out = [];
+    var i = 0;
+    var n = input.length;
+
+    while (i < n) {
+      var flagPos = out.length;
+      out.push(0);
+      var flags = 0;
+
+      for (var bit = 0; bit < 8 && i < n; bit++) {
+        var bestLen = 0;
+        var bestDist = 0;
+        var winStart = i > 4095 ? i - 4095 : 0;
+        var maxLen = Math.min(18, n - i);
+
+        if (maxLen >= 3) {
+          for (var j = i - 1; j >= winStart; j--) {
+            if (input[j] === input[i] && input[j + 1] === input[i + 1] && input[j + 2] === input[i + 2]) {
+              var len = 3;
+              while (len < maxLen && input[j + len] === input[i + len]) {
+                len++;
+              }
+              if (len > bestLen) {
+                bestLen = len;
+                bestDist = i - j;
+                if (bestLen === maxLen) break;
+              }
+            }
+          }
+        }
+
+        if (bestLen >= 3) {
+          flags |= (1 << bit);
+          var packed = ((bestDist - 1) << 4) | (bestLen - 3);
+          out.push((packed >> 8) & 0xff, packed & 0xff);
+          i += bestLen;
+        } else {
+          out.push(input[i]);
+          i++;
+        }
+      }
+      out[flagPos] = flags;
+    }
+
+    return new Uint8Array(out);
+  }
+
+  function lzDecompressBytes(input) {
+    var out = [];
+    var i = 0;
+    var n = input.length;
+
+    while (i < n) {
+      var flags = input[i++];
+      for (var bit = 0; bit < 8 && i < n; bit++) {
+        if (flags & (1 << bit)) {
+          if (i + 1 >= n) break;
+          var hi = input[i++];
+          var lo = input[i++];
+          var packed = (hi << 8) | lo;
+          var dist = (packed >> 4) + 1;
+          var len = (packed & 0x0f) + 3;
+          var start = out.length - dist;
+          for (var k = 0; k < len; k++) {
+            out.push(out[start + k]);
+          }
+        } else {
+          out.push(input[i++]);
+        }
+      }
+    }
+
+    return new Uint8Array(out);
+  }
+
+  function encodeBase64Url(str) {
+    return bytesToBase64Url(stringToUtf8Bytes(String(str || "")));
+  }
+
+  function decodeBase64Url(token) {
+    var clean = String(token || "").replace(/\s+/g, "");
+    if (clean.indexOf(LZ_PREFIX) === 0) {
+      var compressed = base64UrlToBytes(clean.slice(LZ_PREFIX.length));
+      return utf8BytesToString(lzDecompressBytes(compressed));
+    }
+    return utf8BytesToString(base64UrlToBytes(clean));
+  }
+
+  function compressToBase64Url(str) {
+    var rawBytes = stringToUtf8Bytes(String(str || ""));
+    var compressed = lzCompressBytes(rawBytes);
+    if (compressed.length + 2 < rawBytes.length) {
+      return LZ_PREFIX + bytesToBase64Url(compressed);
+    }
+    return bytesToBase64Url(rawBytes);
   }
 
   function stripRiskMetadata(q) {
-    var item = {
+    return {
       i: String(q.i || q.id || ""),
       s: q.s === "b" || q.secao === "base" ? "b" : "e",
       l: String(q.l || q.label || q.pergunta || ""),
@@ -73,10 +192,22 @@
       o: Array.isArray(q.o) ? q.o.slice() : (Array.isArray(q.opcoes) ? q.opcoes.slice() : []),
       a: String(q.a !== undefined ? q.a : (q.respostaAnterior || ""))
     };
-    return item;
   }
 
-  function buildLinkPayloadFromState(specialty, spState, modo, clinicConfig) {
+  function normalizePatientRegistration(p) {
+    var src = p && typeof p === "object" ? p : {};
+    return {
+      id: String(src.id || ""),
+      n: String(src.n !== undefined ? src.n : (src.nome || "")),
+      sx: String(src.sx !== undefined ? src.sx : (src.sexo || "")),
+      dn: String(src.dn !== undefined ? src.dn : (src.dataNascimento || "")),
+      end: String(src.end !== undefined ? src.end : (src.endereco || "")),
+      esc: String(src.esc !== undefined ? src.esc : (src.escolaOuOcupacao || "")),
+      atv: String(src.atv !== undefined ? src.atv : (src.atividades || ""))
+    };
+  }
+
+  function buildLinkPayloadFromState(specialty, spState, modo, clinicConfig, patientOverride) {
     var isRetorno = modo === "retorno" || modo === "r";
     var cfg = clinicConfig || {};
     var triAtual = spState && spState.triagemAtual ? spState.triagemAtual : null;
@@ -85,8 +216,12 @@
       ? spState.perguntasConfig
       : (specialty.perguntasEspecificas || []);
 
-    function prevList(arrAtual, arrBase) {
+    var activePatient = patientOverride || (Array.isArray(specialty.pacientes) && specialty.pacientes[0]) || specialty.paciente || {};
+    var pacResp = patientOverride && patientOverride.respostasAnteriores ? patientOverride.respostasAnteriores : null;
+
+    function prevList(arrAtual, arrBase, arrPac) {
       if (!isRetorno) return "";
+      if (Array.isArray(arrPac)) return arrPac.join("; ");
       var src = Array.isArray(arrAtual) ? arrAtual : (Array.isArray(arrBase) ? arrBase : []);
       return src.join("; ");
     }
@@ -98,7 +233,9 @@
         l: "Queixa principal / Motivo da consulta",
         t: "textarea",
         o: [],
-        a: isRetorno ? String((triAtual && triAtual.queixaAtual) || baseAnt.queixaAnterior || "") : ""
+        a: isRetorno
+          ? String(pacResp ? pacResp.queixaAnterior : ((triAtual && triAtual.queixaAtual) || baseAnt.queixaAnterior || ""))
+          : ""
       },
       {
         i: "medicamentos",
@@ -106,7 +243,7 @@
         l: "Medicamentos em uso (um por linha ou separados por ponto e vírgula)",
         t: "textarea",
         o: [],
-        a: prevList(triAtual && triAtual.medicamentos, baseAnt.medicamentos)
+        a: prevList(triAtual && triAtual.medicamentos, baseAnt.medicamentos, pacResp && pacResp.medicamentos)
       },
       {
         i: "alergias",
@@ -114,7 +251,7 @@
         l: "Alergias conhecidas",
         t: "textarea",
         o: [],
-        a: prevList(triAtual && triAtual.alergias, baseAnt.alergias)
+        a: prevList(triAtual && triAtual.alergias, baseAnt.alergias, pacResp && pacResp.alergias)
       },
       {
         i: "condicoesCronicas",
@@ -122,7 +259,7 @@
         l: "Condições crônicas / Comorbidades",
         t: "textarea",
         o: [],
-        a: prevList(triAtual && triAtual.condicoesCronicas, baseAnt.condicoesCronicas)
+        a: prevList(triAtual && triAtual.condicoesCronicas, baseAnt.condicoesCronicas, pacResp && pacResp.condicoesCronicas)
       }
     ];
 
@@ -130,7 +267,9 @@
       var p = perguntasSpec[i];
       var respPrev = "";
       if (isRetorno) {
-        if (triAtual && triAtual.respostasEspecificas && triAtual.respostasEspecificas[p.id] !== undefined) {
+        if (pacResp && pacResp.especificas && pacResp.especificas[p.id] !== undefined) {
+          respPrev = String(pacResp.especificas[p.id] || "");
+        } else if (triAtual && triAtual.respostasEspecificas && triAtual.respostasEspecificas[p.id] !== undefined) {
           respPrev = String(triAtual.respostasEspecificas[p.id] || "");
         } else {
           respPrev = String(p.respostaAnterior || "");
@@ -146,8 +285,12 @@
       }));
     }
 
+    var patientBlock = isRetorno
+      ? normalizePatientRegistration(activePatient)
+      : { id: "", n: "", sx: "", dn: "", end: "", esc: "", atv: "" };
+
     return {
-      v: "1",
+      v: "2",
       e: String(specialty.id || "clinica_geral"),
       c: String(specialty.clinicaFicticia || ""),
       m: String(specialty.medicoFicticio || ""),
@@ -155,10 +298,7 @@
       em: String(cfg.email || "").trim(),
       md: isRetorno ? "r" : "1",
       dt: getTodayBR(),
-      p: {
-        n: String((specialty.paciente && specialty.paciente.nome) || "Paciente"),
-        i: String((specialty.paciente && specialty.paciente.idade) || "")
-      },
+      p: patientBlock,
       q: questions
     };
   }
@@ -169,7 +309,7 @@
     }
     var safeQuestions = Array.isArray(payload.q) ? payload.q.map(stripRiskMetadata) : [];
     var safePayload = {
-      v: String(payload.v || "1"),
+      v: String(payload.v || "2"),
       e: String(payload.e || ""),
       c: String(payload.c || ""),
       m: String(payload.m || ""),
@@ -177,13 +317,10 @@
       em: String(payload.em || "").trim(),
       md: payload.md === "r" ? "r" : "1",
       dt: String(payload.dt || getTodayBR()),
-      p: {
-        n: String((payload.p && payload.p.n) || ""),
-        i: String((payload.p && payload.p.i) || "")
-      },
+      p: normalizePatientRegistration(payload.p),
       q: safeQuestions
     };
-    return encodeBase64Url(JSON.stringify(safePayload));
+    return compressToBase64Url(JSON.stringify(safePayload));
   }
 
   function extractTokenFromHash(hashOrUrl) {
@@ -213,11 +350,11 @@
     if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.q)) {
       throw new Error("Estrutura de triagem inválida no link.");
     }
-    parsed.v = String(parsed.v || "1");
+    parsed.v = String(parsed.v || "2");
     parsed.md = parsed.md === "r" ? "r" : "1";
     parsed.w = sanitizePhone(parsed.w || "");
     parsed.em = String(parsed.em || "").trim();
-    parsed.p = parsed.p && typeof parsed.p === "object" ? parsed.p : { n: "Paciente", i: "" };
+    parsed.p = normalizePatientRegistration(parsed.p);
     parsed.q = parsed.q.map(stripRiskMetadata);
     return parsed;
   }
@@ -227,17 +364,21 @@
     return base + "#d=" + encodeLinkPayload(payload);
   }
 
-  function buildResponseMessage(linkPayload, responses, specialtyName) {
+  function buildResponseMessage(linkPayload, responses, specialtyName, patientRegOverride) {
     var isRetorno = linkPayload.md === "r";
     var compactRows = [];
     var humanLines = [];
 
-    var pacNome = (linkPayload.p && linkPayload.p.n) || "Paciente";
-    var pacIdade = (linkPayload.p && linkPayload.p.i) || "";
+    var reg = normalizePatientRegistration(patientRegOverride || linkPayload.p);
+    var pacNome = reg.n || "Paciente";
     var espLabel = specialtyName || linkPayload.e || "Consulta";
 
     humanLines.push("📋 *PRÉ-CONSULTA RESPONDIDA*");
-    humanLines.push("Paciente: *" + pacNome + "*" + (pacIdade ? " (" + pacIdade + ")" : ""));
+    humanLines.push("Paciente: *" + pacNome + "*");
+    if (reg.dn) humanLines.push("Data de nascimento: " + reg.dn);
+    if (reg.esc) humanLines.push("Escola / Ocupação: " + reg.esc);
+    if (reg.atv) humanLines.push("Atividades: " + reg.atv);
+    if (reg.end) humanLines.push("Endereço: " + reg.end);
     humanLines.push("Especialidade: " + espLabel);
     humanLines.push("Tipo: " + (isRetorno ? "Retorno / Remarcação" : "1ª Consulta"));
     humanLines.push("Data: " + (linkPayload.dt || getTodayBR()));
@@ -273,18 +414,15 @@
     }
 
     var responseObj = {
-      v: "1",
+      v: "2",
       e: String(linkPayload.e || ""),
       md: isRetorno ? "r" : "1",
       dt: String(linkPayload.dt || getTodayBR()),
-      p: {
-        n: pacNome,
-        i: pacIdade
-      },
+      p: reg,
       r: compactRows
     };
 
-    var token = encodeBase64Url(JSON.stringify(responseObj));
+    var token = compressToBase64Url(JSON.stringify(responseObj));
 
     humanLines.push("");
     humanLines.push(START_MARKER);
@@ -326,9 +464,9 @@
       throw new Error("Conteúdo do bloco de triagem inválido.");
     }
 
-    parsed.v = String(parsed.v || "1");
+    parsed.v = String(parsed.v || "2");
     parsed.md = parsed.md === "r" ? "r" : "1";
-    parsed.p = parsed.p && typeof parsed.p === "object" ? parsed.p : { n: "Paciente", i: "" };
+    parsed.p = normalizePatientRegistration(parsed.p);
     return parsed;
   }
 
@@ -351,9 +489,11 @@
     START_MARKER: START_MARKER,
     END_MARKER: END_MARKER,
     WA_SAFE_LIMIT: WA_SAFE_LIMIT,
+    LZ_PREFIX: LZ_PREFIX,
     sanitizePhone: sanitizePhone,
     encodeBase64Url: encodeBase64Url,
     decodeBase64Url: decodeBase64Url,
+    compressToBase64Url: compressToBase64Url,
     buildLinkPayloadFromState: buildLinkPayloadFromState,
     encodeLinkPayload: encodeLinkPayload,
     decodeLinkPayload: decodeLinkPayload,
