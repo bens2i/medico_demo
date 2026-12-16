@@ -16,6 +16,7 @@
   --primary-hover: #1e40af;
   --primary-soft: #e6f0ff;
   --primary-text: #1e3a8a;
+  --on-primary: #ffffff;
   --focus-ring: rgba(29, 78, 216, 0.35);
 
   /* Sucesso / Normal */
@@ -28,16 +29,23 @@
   --risk-high-soft: #fef2f2;
   --risk-high-border: #fca5a5;
   --risk-high-text: #7f1d1d;
+  --on-risk-high: #ffffff;
   --risk-mod: #b45309;
   --risk-mod-soft: #fffbeb;
   --risk-mod-border: #fcd34d;
   --risk-mod-text: #78350f;
+  --on-risk-mod: #ffffff;
 
   /* Camada de Mudança de Rotina / Diff Clínico */
   --change-accent: #5b21b6;
   --change-soft: #f5f3ff;
   --change-border: #c4b5fd;
   --change-text: #4c1d95;
+  --on-change: #ffffff;
+
+  /* Badge neutro com contraste sobre superfícies sutis */
+  --badge-neutral-bg: #e2e8f0;
+  --badge-neutral-text: #1e293b;
 
   /* Nota técnica / Info */
   --info-accent: #0369a1;
@@ -67,6 +75,7 @@
   --primary-hover: #93c5fd;
   --primary-soft: rgba(96, 165, 250, 0.16);
   --primary-text: #bfdbfe;
+  --on-primary: #0f172a;
   --focus-ring: rgba(96, 165, 250, 0.45);
 
   --ok-color: #4ade80;
@@ -78,16 +87,23 @@
   --risk-high-soft: rgba(248, 113, 113, 0.14);
   --risk-high-border: rgba(248, 113, 113, 0.42);
   --risk-high-text: #fecaca;
+  --on-risk-high: #0f172a;
   --risk-mod: #fbbf24;
   --risk-mod-soft: rgba(251, 191, 36, 0.14);
   --risk-mod-border: rgba(251, 191, 36, 0.42);
   --risk-mod-text: #fde68a;
+  --on-risk-mod: #0f172a;
 
   /* Camada de Mudança de Rotina / Diff Clínico */
   --change-accent: #c4b5fd;
   --change-soft: rgba(167, 139, 250, 0.16);
   --change-border: rgba(167, 139, 250, 0.45);
   --change-text: #ede9fe;
+  --on-change: #0f172a;
+
+  /* Badge neutro com contraste sobre superfícies sutis */
+  --badge-neutral-bg: #334155;
+  --badge-neutral-text: #e2e8f0;
 
   /* Nota técnica / Info */
   --info-accent: #38bdf8;

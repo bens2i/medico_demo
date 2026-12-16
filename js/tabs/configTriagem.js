@@ -195,8 +195,8 @@
           html += renderQuestionForm("editq", p, "Salvar Alterações");
         } else {
           html +=
-            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
-              '<div>' +
+            '<div class="question-item-row">' +
+              '<div class="question-item-body">' +
                 '<div class="badges-row" style="margin-bottom:4px;">' +
                   '<span class="badge badge-neutral">#' + (i + 1) + ' • ' + escapeHtml(p.tipo) + '</span>' +
                   (hasRisk
@@ -208,9 +208,9 @@
                   ? '<div style="font-size:0.84rem;color:var(--text-secondary);margin-top:3px;">Opções: ' + escapeHtml(p.opcoes.join(" | ")) + '</div>'
                   : '') +
               '</div>' +
-              '<div class="block-actions" style="margin-top:0;">' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-action="move-up" data-idx="' + i + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="Mover para cima">↑</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-action="move-down" data-idx="' + i + '"' + (i === perguntas.length - 1 ? ' disabled' : '') + ' aria-label="Mover para baixo">↓</button>' +
+              '<div class="question-item-actions">' +
+                '<button type="button" class="btn btn-secondary btn-sm btn-icon" data-action="move-up" data-idx="' + i + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="Mover para cima">↑</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm btn-icon" data-action="move-down" data-idx="' + i + '"' + (i === perguntas.length - 1 ? ' disabled' : '') + ' aria-label="Mover para baixo">↓</button>' +
                 '<button type="button" class="btn btn-secondary btn-sm" data-action="edit-q" data-idx="' + i + '">Editar</button>' +
                 '<button type="button" class="btn btn-outline-danger btn-sm" data-action="remove-q" data-idx="' + i + '">Remover</button>' +
               '</div>' +

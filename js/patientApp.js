@@ -230,7 +230,7 @@
     if (hasPrev) {
       html +=
         '<div class="block-actions">' +
-          '<button type="button" class="btn btn-sm ' + (st === "mantem" ? 'btn-primary' : 'btn-secondary') + '" ' +
+          '<button type="button" class="btn btn-sm ' + (st === "mantem" ? 'btn-ok' : 'btn-secondary') + '" ' +
             'data-action="toggle-pq" data-pq-id="' + escapeHtml(q.i) + '" data-status="mantem">Mantém igual</button>' +
           '<button type="button" class="btn btn-sm ' + (st === "alterar" ? 'btn-change' : 'btn-secondary') + '" ' +
             'data-action="toggle-pq" data-pq-id="' + escapeHtml(q.i) + '" data-status="alterar">Alterar</button>' +
