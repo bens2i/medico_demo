@@ -23,20 +23,22 @@
     }
   }
 
-  function buildDirectLink(sp, spState, modo, clinicConfig) {
-    var payload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, modo, clinicConfig);
+  function buildDirectLink(sp, spState, modo, clinicConfig, selectedPatient) {
+    var payload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, modo, clinicConfig, selectedPatient);
     return global.LinkCodec.buildPatientLink(getPatientPageUrl(), payload);
   }
 
-  function buildReceptionMessage(sp, directLink, modo) {
+  function buildReceptionMessage(sp, directLink, modo, selectedPatient) {
     var isRetorno = modo === "retorno";
+    var pacNome = (isRetorno && selectedPatient && selectedPatient.nome) ? selectedPatient.nome : "paciente";
     return (
-      "Olá, " + sp.paciente.nome + "! Tudo bem? 😊\n" +
+      "Olá" + (isRetorno ? (", " + pacNome) : "") + "! Tudo bem? 😊\n" +
       "Aqui é da recepção da *" + sp.clinicaFicticia + "*.\n" +
       (isRetorno
         ? "Para agilizar seu retorno de *" + sp.nome + "* com *" + sp.medicoFicticio + "*, preparamos o link abaixo com seus dados anteriores. Basta confirmar o que continua igual ou alterar apenas o que mudou (leva menos de 1 minuto):\n\n"
         : "Para agilizar sua 1ª consulta de *" + sp.nome + "* com *" + sp.medicoFicticio + "*, preencha sua pré-consulta pelo link abaixo:\n\n") +
-      "🔗 " + directLink + "\n\n" +
+      "👉 Clique aqui para preencher o formulário:\n" +
+      directLink + "\n\n" +
       "Ao finalizar, clique em *Enviar Respostas via WhatsApp* (ou por E-mail) para devolver direto para a clínica!"
     );
   }
@@ -139,9 +141,10 @@
     var clinicConfig = global.AppState.getClinicConfig();
     var perguntas = Array.isArray(spState.perguntasConfig) ? spState.perguntasConfig : sp.perguntasEspecificas;
     var modo = spState.modoTriagem === "primeira" ? "primeira" : "retorno";
+    var selectedPatient = global.AppState.getSelectedPatient(sp, spState);
 
-    var directLink = buildDirectLink(sp, spState, modo, clinicConfig);
-    var waMsg = buildReceptionMessage(sp, directLink, modo);
+    var directLink = buildDirectLink(sp, spState, modo, clinicConfig, selectedPatient);
+    var waMsg = buildReceptionMessage(sp, directLink, modo, selectedPatient);
 
     var html = '<div class="stack">';
 
@@ -222,16 +225,21 @@
     html += '</div></div>';
 
     // =========================================================================
-    // BLOCO 2 (BASE) — Gerar Link de Triagem (1ª Consulta vs Retorno)
+    // BLOCO 2 (BASE) — Gerar Link de Triagem (1ª Consulta vs Retorno com busca de paciente)
     // =========================================================================
+    var pacIdade = selectedPatient && global.ClinicalEngine && global.ClinicalEngine.calculateAgeText
+      ? global.ClinicalEngine.calculateAgeText(selectedPatient.dataNascimento, sp.paciente.idade)
+      : (sp.paciente.idade || "");
+
     html +=
       '<div class="card stack">' +
         '<div class="card-header">' +
           '<div>' +
             '<h2 class="card-title">2. Gerar Link de Triagem</h2>' +
             '<p class="card-subtitle">' +
-              'Paciente: <strong>' + escapeHtml(sp.paciente.nome) + '</strong> (' + escapeHtml(sp.paciente.idade) + ') • ' +
-              'Escolha o tipo de atendimento abaixo para gerar o link direto pronto para envio.' +
+              (modo === "retorno"
+                ? 'Selecione o paciente abaixo para embutir seus dados cadastrais e respostas anteriores no link comprimido.'
+                : 'No modo 1ª Consulta, o formulário abre em branco solicitando Nome completo, Data de nascimento, Endereço, Escola/Ocupação e Atividades.') +
             '</p>' +
           '</div>' +
         '</div>' +
@@ -240,36 +248,71 @@
             '1ª Consulta (Em branco)' +
           '</button>' +
           '<button type="button" class="btn ' + (modo === "retorno" ? 'btn-primary' : 'btn-secondary') + '" data-action="set-modo" data-modo="retorno">' +
-            'Retorno / Remarcação (Com respostas anteriores)' +
+            'Retorno / Remarcação' +
           '</button>' +
-        '</div>' +
+        '</div>';
+
+    if (modo === "retorno") {
+      html +=
         '<div class="form-group">' +
-          '<label class="form-label" for="direct-triage-link">Link Direto da Triagem</label>' +
-          '<input type="text" id="direct-triage-link" class="form-control preview-box" value="' + escapeHtml(directLink) + '" readonly>' +
-        '</div>' +
+          '<div id="patient-return-combobox"></div>' +
+        '</div>';
+      if (selectedPatient) {
+        html +=
+          '<div class="prev-value-box">' +
+            '<strong>Paciente selecionado:</strong> ' + escapeHtml(selectedPatient.nome) + ' (' + escapeHtml(pacIdade) + ') • ' +
+            'Última consulta: <strong>' + escapeHtml(selectedPatient.ultimaConsulta || "-") + '</strong><br>' +
+            '<small>' + escapeHtml(selectedPatient.escolaOuOcupacao || "") + (selectedPatient.atividades ? ' • ' + escapeHtml(selectedPatient.atividades) : '') + '</small>' +
+          '</div>';
+      }
+    }
+
+    html +=
         '<div class="block-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="copy-direct-link">Copiar Link Direto</button>' +
+          '<button type="button" class="btn btn-primary" data-action="copy-direct-link">Copiar Link da Triagem</button>' +
           '<button type="button" class="btn btn-secondary" data-action="copy-reception-wa">Copiar Mensagem WhatsApp</button>' +
-          '<button type="button" class="btn btn-change" data-action="open-patient-page">Abrir Página do Paciente (Testar) ↗</button>' +
-        '</div>' +
-        '<div class="form-group" style="margin-top:4px;">' +
-          '<label class="form-label" for="reception-wa-text">Mensagem pronta para WhatsApp da recepção</label>' +
-          '<textarea id="reception-wa-text" class="form-textarea preview-box" rows="6" readonly>' + escapeHtml(waMsg) + '</textarea>' +
+          '<a id="anchor-patient-link" class="btn btn-change" href="' + escapeHtml(directLink) + '" target="_blank" rel="noopener">Clique aqui para preencher o formulário</a>' +
         '</div>' +
       '</div>';
 
     html += '</div>';
     container.innerHTML = html;
 
+    // Monta combobox pesquisável de pacientes no modo Retorno
+    if (modo === "retorno" && global.SearchCombobox && Array.isArray(sp.pacientes)) {
+      var pacComboContainer = container.querySelector("#patient-return-combobox");
+      if (pacComboContainer) {
+        global.SearchCombobox.mount(pacComboContainer, {
+          items: sp.pacientes,
+          selectedId: selectedPatient ? selectedPatient.id : "",
+          label: "Localizar paciente para retorno (" + sp.pacientes.length + " cadastrados em " + sp.nome + ")",
+          placeholder: "Buscar paciente por nome, escola ou ocupação...",
+          inputId: "patient-search-input",
+          listboxId: "patient-listbox",
+          emptyText: "Nenhum paciente encontrado nesta especialidade.",
+          getName: function (pItem) { return pItem.nome; },
+          getSub: function (pItem) {
+            return "DN: " + pItem.dataNascimento + " • Última consulta: " + pItem.ultimaConsulta + " • " + pItem.escolaOuOcupacao;
+          },
+          getSearchText: function (pItem) {
+            return pItem.nome + " " + pItem.escolaOuOcupacao + " " + pItem.atividades + " " + pItem.dataNascimento;
+          },
+          onSelect: function (patientId) {
+            global.AppState.selectPatient(patientId);
+            ctx.showToast("Dados do paciente carregados para o link de retorno!");
+          }
+        });
+      }
+    }
+
     function refreshGeneratedLinkInPlace() {
       var latestCfg = global.AppState.getClinicConfig();
       var latestModo = spState.modoTriagem === "primeira" ? "primeira" : "retorno";
-      directLink = buildDirectLink(sp, spState, latestModo, latestCfg);
-      waMsg = buildReceptionMessage(sp, directLink, latestModo);
-      var linkEl = container.querySelector("#direct-triage-link");
-      var waEl = container.querySelector("#reception-wa-text");
-      if (linkEl) linkEl.value = directLink;
-      if (waEl) waEl.value = waMsg;
+      var latestPatient = global.AppState.getSelectedPatient(sp, spState);
+      directLink = buildDirectLink(sp, spState, latestModo, latestCfg, latestPatient);
+      waMsg = buildReceptionMessage(sp, directLink, latestModo, latestPatient);
+      var anchorEl = container.querySelector("#anchor-patient-link");
+      if (anchorEl) anchorEl.setAttribute("href", directLink);
     }
 
     // Bind events — Contatos da Clínica (sem re-render para não perder foco)
