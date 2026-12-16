@@ -3,11 +3,21 @@
   "use strict";
 
   var currentPayload = null;
+  var currentRegistration = { id: "", n: "", sx: "", dn: "", end: "", esc: "", atv: "" };
   var currentAnswers = {}; // { [questionId]: string }
   var editStates = {}; // { [questionId]: "mantem" | "alterar" }
+  var regEditStates = {}; // { [fieldKey]: "mantem" | "alterar" }
   var isDemoFallback = false;
   var demoNoticeReason = "";
   var currentTheme = "light";
+
+  var REG_FIELDS = [
+    { key: "n", label: "Nome completo", placeholder: "Digite seu nome completo", required: true },
+    { key: "dn", label: "Data de nascimento", placeholder: "DD/MM/AAAA (ex: 18/07/2021)", required: true },
+    { key: "end", label: "Endereço", placeholder: "Rua, número, complemento, bairro e cidade", required: true },
+    { key: "esc", label: "Escola onde estuda (ou ocupação)", placeholder: "Ex: Escola Girassol (2º ano) ou Analista Financeira", required: true },
+    { key: "atv", label: "Atividades que pratica", placeholder: "Ex: Natação 2x/semana, futebol, caminhada", required: true }
+  ];
 
   function escapeHtml(str) {
     return String(str || "")
@@ -92,10 +102,28 @@
     currentPayload = payload;
     currentAnswers = {};
     editStates = {};
+    regEditStates = {};
     isDemoFallback = Boolean(demoFlag);
     demoNoticeReason = reason || "";
 
     var isRetorno = payload && payload.md === "r";
+    var p = (payload && payload.p) || {};
+    currentRegistration = {
+      id: String(p.id || ""),
+      n: String(p.n || ""),
+      sx: String(p.sx || ""),
+      dn: String(p.dn || ""),
+      end: String(p.end || ""),
+      esc: String(p.esc || ""),
+      atv: String(p.atv || "")
+    };
+
+    for (var f = 0; f < REG_FIELDS.length; f++) {
+      var key = REG_FIELDS[f].key;
+      var hasPrevReg = isRetorno && String(currentRegistration[key] || "").trim() !== "";
+      regEditStates[key] = hasPrevReg ? "mantem" : "alterar";
+    }
+
     var questions = (payload && payload.q) || [];
     for (var i = 0; i < questions.length; i++) {
       var q = questions[i];
@@ -134,6 +162,20 @@
     loadDefaultDemoPayload();
   }
 
+  function validateRegistrationIfFirstConsult() {
+    if (!currentPayload || currentPayload.md === "r") return true;
+    for (var i = 0; i < REG_FIELDS.length; i++) {
+      var f = REG_FIELDS[i];
+      if (f.required && !String(currentRegistration[f.key] || "").trim()) {
+        showToast("Por favor, preencha o campo obrigatório: " + f.label + ".");
+        var el = document.getElementById("reg-" + f.key);
+        if (el) el.focus();
+        return false;
+      }
+    }
+    return true;
+  }
+
   function buildCurrentResponseObject() {
     if (!currentPayload || !global.LinkCodec) return null;
     var isRetorno = currentPayload.md === "r";
@@ -168,18 +210,68 @@
 
     var sp = getSpecialtyById(currentPayload.e);
     var spName = (sp && sp.id === currentPayload.e) ? sp.nome : currentPayload.e;
-    return global.LinkCodec.buildResponseMessage(currentPayload, rows, spName);
+    return global.LinkCodec.buildResponseMessage(currentPayload, rows, spName, currentRegistration);
   }
 
   function updateLimitWarningIfPresent() {
     var warnEl = document.getElementById("patient-wa-limit-warning");
     if (!warnEl) return;
     var built = buildCurrentResponseObject();
-    if (built && built.exceedsWaLimit) {
-      warnEl.hidden = false;
-    } else {
-      warnEl.hidden = true;
+    warnEl.hidden = !(built && built.exceedsWaLimit);
+  }
+
+  function renderRegistrationSection(isRetorno) {
+    var html = '<div class="card stack">';
+    html +=
+      '<div class="card-header" style="margin-bottom:0;">' +
+        '<div>' +
+          '<h3 class="card-title">1. Dados do Paciente</h3>' +
+          '<p class="card-subtitle">' +
+            (isRetorno
+              ? 'Confirme seus dados cadastrais ou clique em <strong>Alterar</strong> se algo mudou desde a última consulta.'
+              : 'Preencha todos os campos cadastrais abaixo para abrir sua ficha de 1ª consulta.') +
+          '</p>' +
+        '</div>' +
+      '</div>';
+
+    for (var i = 0; i < REG_FIELDS.length; i++) {
+      var f = REG_FIELDS[i];
+      var prevVal = String((currentPayload.p && currentPayload.p[f.key]) || "");
+      var hasPrev = isRetorno && prevVal.trim() !== "";
+      var st = regEditStates[f.key] || (hasPrev ? "mantem" : "alterar");
+      var editing = !hasPrev || st === "alterar";
+      var curVal = currentRegistration[f.key] || "";
+
+      html += '<div class="form-group">';
+      html += '<label class="form-label" for="reg-' + f.key + '">' + escapeHtml(f.label) + (isRetorno ? '' : ' *') + '</label>';
+
+      if (hasPrev && !editing) {
+        html +=
+          '<div class="prev-value-box">' +
+            '<strong>Cadastrado anteriormente:</strong><br>' +
+            escapeHtml(curVal || prevVal) +
+          '</div>';
+      } else {
+        html +=
+          '<input type="text" id="reg-' + f.key + '" class="form-control" data-reg-key="' + f.key + '" ' +
+            'value="' + escapeHtml(curVal) + '" placeholder="' + escapeHtml(f.placeholder) + '"' +
+            (!isRetorno && f.required ? ' required' : '') + '>';
+      }
+
+      if (hasPrev) {
+        html +=
+          '<div class="block-actions">' +
+            '<button type="button" class="btn btn-sm ' + (st === "mantem" ? 'btn-ok' : 'btn-secondary') + '" ' +
+              'data-action="toggle-reg" data-reg-key="' + f.key + '" data-status="mantem">Mantém igual</button>' +
+            '<button type="button" class="btn btn-sm ' + (st === "alterar" ? 'btn-change' : 'btn-secondary') + '" ' +
+              'data-action="toggle-reg" data-reg-key="' + f.key + '" data-status="alterar">Alterar</button>' +
+          '</div>';
+      }
+      html += '</div>';
     }
+
+    html += '</div>';
+    return html;
   }
 
   function renderQuestionField(q, isRetorno) {
@@ -282,32 +374,36 @@
     }
 
     // Cabeçalho da triagem do paciente
+    var saudacaoNome = currentRegistration.n ? (", " + currentRegistration.n) : "";
     html +=
       '<div class="card">' +
         '<div class="card-header" style="margin-bottom:0;">' +
           '<div>' +
-            '<h2 class="card-title">Olá, ' + escapeHtml((currentPayload.p && currentPayload.p.n) || "Paciente") + '!</h2>' +
+            '<h2 class="card-title">Olá' + escapeHtml(saudacaoNome) + '!</h2>' +
             '<p class="card-subtitle">' +
               (isRetorno
                 ? 'Modo <strong>Retorno / Remarcação</strong> — confirme se seus dados continuam iguais ou clique em <strong>Alterar</strong> apenas no que mudou.'
-                : 'Modo <strong>1ª Consulta</strong> — preencha os campos abaixo para agilizar seu atendimento.') +
+                : 'Modo <strong>1ª Consulta</strong> — preencha seus dados cadastrais e as perguntas abaixo para agilizar seu atendimento.') +
             '</p>' +
           '</div>' +
         '</div>' +
       '</div>';
 
-    // Seção 1: Dados Gerais
+    // Seção 1: Dados do Paciente (5 campos obrigatórios na 1ª Consulta / Mantém igual vs Alterar no Retorno)
+    html += renderRegistrationSection(isRetorno);
+
+    // Seção 2: Dados Gerais de Saúde
     if (baseQuestions.length > 0) {
-      html += '<div class="card stack"><h3 class="card-title">1. Dados Gerais de Saúde</h3>';
+      html += '<div class="card stack"><h3 class="card-title">2. Dados Gerais de Saúde</h3>';
       for (var b = 0; b < baseQuestions.length; b++) {
         html += renderQuestionField(baseQuestions[b], isRetorno);
       }
       html += '</div>';
     }
 
-    // Seção 2: Perguntas da Consulta
+    // Seção 3: Perguntas da Consulta
     if (specQuestions.length > 0) {
-      html += '<div class="card stack"><h3 class="card-title">2. Perguntas da Consulta</h3>';
+      html += '<div class="card stack"><h3 class="card-title">3. Perguntas da Consulta</h3>';
       for (var s = 0; s < specQuestions.length; s++) {
         html += renderQuestionField(specQuestions[s], isRetorno);
       }
@@ -335,7 +431,30 @@
     html += '</div>';
     root.innerHTML = html;
 
-    // Bind events — Mantém igual / Alterar
+    // Bind events — Cadastro (Mantém igual / Alterar)
+    var regToggleBtns = root.querySelectorAll('[data-action="toggle-reg"]');
+    for (var rt = 0; rt < regToggleBtns.length; rt++) {
+      regToggleBtns[rt].addEventListener("click", function () {
+        var key = this.getAttribute("data-reg-key");
+        var st = this.getAttribute("data-status");
+        regEditStates[key] = st;
+        if (st === "mantem" && currentPayload.p) {
+          currentRegistration[key] = String(currentPayload.p[key] || "");
+        }
+        render();
+      });
+    }
+
+    var regInputs = root.querySelectorAll("input[data-reg-key]");
+    for (var ri = 0; ri < regInputs.length; ri++) {
+      regInputs[ri].addEventListener("input", function () {
+        var key = this.getAttribute("data-reg-key");
+        currentRegistration[key] = this.value;
+        updateLimitWarningIfPresent();
+      });
+    }
+
+    // Bind events — Perguntas (Mantém igual / Alterar)
     var toggleBtns = root.querySelectorAll('[data-action="toggle-pq"]');
     for (var tb = 0; tb < toggleBtns.length; tb++) {
       toggleBtns[tb].addEventListener("click", function () {
@@ -354,7 +473,7 @@
       });
     }
 
-    // Bind events — Inputs (sem re-render para não perder foco)
+    // Bind events — Inputs de perguntas (sem re-render para não perder foco)
     var inputs = root.querySelectorAll("[data-pq-id]");
     for (var k = 0; k < inputs.length; k++) {
       var el = inputs[k];
@@ -371,6 +490,7 @@
     var waBtn = root.querySelector('[data-action="send-whatsapp"]');
     if (waBtn) {
       waBtn.addEventListener("click", function () {
+        if (!validateRegistrationIfFirstConsult()) return;
         var built = buildCurrentResponseObject();
         if (!built) return;
         if (built.exceedsWaLimit) {
@@ -384,9 +504,10 @@
     var emailBtn = root.querySelector('[data-action="send-email"]');
     if (emailBtn) {
       emailBtn.addEventListener("click", function () {
+        if (!validateRegistrationIfFirstConsult()) return;
         var built = buildCurrentResponseObject();
         if (!built) return;
-        var pacNome = (currentPayload.p && currentPayload.p.n) || "Paciente";
+        var pacNome = currentRegistration.n || "Paciente";
         var subject = "Pré-Consulta Respondida — " + pacNome;
         var mailUrl = global.LinkCodec.buildMailtoUrl(currentPayload.em, subject, built.text);
         global.location.href = mailUrl;
@@ -396,6 +517,7 @@
     var copyBtn = root.querySelector('[data-action="copy-response"]');
     if (copyBtn) {
       copyBtn.addEventListener("click", function () {
+        if (!validateRegistrationIfFirstConsult()) return;
         var built = buildCurrentResponseObject();
         if (!built) return;
         copyText(built.text, "Resposta completa copiada! Agora basta colar no WhatsApp ou E-mail da clínica.");
