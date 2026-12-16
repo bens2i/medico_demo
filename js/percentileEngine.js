@@ -313,10 +313,213 @@
     return valStr + unitPart;
   }
 
+  function resolveAgeYears(options) {
+    var opts = options || {};
+    if (typeof opts.ageMonths === "number" && !isNaN(opts.ageMonths)) {
+      return opts.ageMonths / 12;
+    }
+    if (typeof opts.ageYears === "number" && !isNaN(opts.ageYears)) {
+      return opts.ageYears;
+    }
+    if (opts.dataNascimento) {
+      var m = calculateAgeMonths(opts.dataNascimento, opts.refDate);
+      if (m !== null && !isNaN(m)) return m / 12;
+    }
+    if (opts.idade !== undefined && opts.idade !== null) {
+      var parsed = parseInt(String(opts.idade), 10);
+      if (!isNaN(parsed)) return parsed;
+    }
+    return null;
+  }
+
+  function shouldShowWhoPercentile(metricName, options) {
+    var opts = options || {};
+    if (opts.source === "exam") return false;
+    var anthroKey = normalizeAnthropometricMetric(metricName);
+    if (!anthroKey) return false;
+    if (opts.specialtyId === "pediatria") return true;
+    var ageYears = resolveAgeYears(opts);
+    return ageYears !== null && ageYears < 19;
+  }
+
+  function parseNumericValue(raw) {
+    if (raw === null || raw === undefined) {
+      return { valid: false, primary: null, secondary: null, isCompound: false };
+    }
+    if (typeof raw === "number") {
+      if (isNaN(raw)) return { valid: false, primary: null, secondary: null, isCompound: false };
+      return { valid: true, primary: raw, secondary: null, isCompound: false };
+    }
+    var str = String(raw).trim();
+    if (!str) {
+      return { valid: false, primary: null, secondary: null, isCompound: false };
+    }
+    var slashMatch = str.match(/(-?\d+(?:[.,]\d+)?)\s*\/\s*(-?\d+(?:[.,]\d+)?)/);
+    if (slashMatch) {
+      var p1 = parseFloat(slashMatch[1].replace(",", "."));
+      var p2 = parseFloat(slashMatch[2].replace(",", "."));
+      if (!isNaN(p1) && !isNaN(p2)) {
+        return { valid: true, primary: p1, secondary: p2, isCompound: true };
+      }
+    }
+    var singleMatch = str.match(/-?\d+(?:[.,]\d+)?/);
+    if (singleMatch) {
+      var num = parseFloat(singleMatch[0].replace(",", "."));
+      if (!isNaN(num)) {
+        return { valid: true, primary: num, secondary: null, isCompound: false };
+      }
+    }
+    return { valid: false, primary: null, secondary: null, isCompound: false };
+  }
+
+  function classifyChartMode(indicator, context) {
+    var ind = indicator || {};
+    var ctx = context || {};
+    var source = ind.source || ctx.source || "metric";
+    var nome = String(ind.nome || "");
+    var unidade = String(ind.unidade || "");
+
+    if (source !== "exam" && shouldShowWhoPercentile(nome, {
+      specialtyId: ctx.specialtyId,
+      ageMonths: ctx.ageMonths,
+      ageYears: ctx.ageYears,
+      dataNascimento: ctx.dataNascimento,
+      idade: ctx.idade,
+      refDate: ctx.refDate,
+      source: source
+    })) {
+      return "who_percentile";
+    }
+
+    if (source === "exam") {
+      return "line_reference";
+    }
+
+    var text = (nome + " " + unidade).toLowerCase();
+    var barPatterns = [
+      "dias", "crise", "epis", "escala", "escore", "eva", "0-10",
+      "midas", "ipss", "gad", "snot", "masi", "noct", "lesões", "lesoes",
+      "vezes", "ep/sem", "pts", "pontos", "frequência de", "frequencia de",
+      "contagem", "sintoma"
+    ];
+    for (var i = 0; i < barPatterns.length; i++) {
+      if (text.indexOf(barPatterns[i]) !== -1) {
+        return "bars";
+      }
+    }
+    if (unidade.toLowerCase().trim() === "un") {
+      return "bars";
+    }
+
+    return "line_reference";
+  }
+
+  function formatSignedDelta(diff) {
+    var rounded = Math.round(diff * 100) / 100;
+    if (rounded === 0) return "0";
+    var sign = rounded > 0 ? "+" : "-";
+    return sign + String(Math.abs(rounded)).replace(".", ",");
+  }
+
+  function computeDeltaSummary(series, unit) {
+    var list = Array.isArray(series) ? series : [];
+    var unitPart = unit ? (" " + unit) : "";
+    var validPts = [];
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      var parsed = parseNumericValue(item && item.valor !== undefined ? item.valor : item);
+      if (parsed.valid) {
+        validPts.push({
+          raw: item && item.valor !== undefined ? item.valor : item,
+          data: item && item.data ? item.data : "",
+          parsed: parsed
+        });
+      }
+    }
+    if (validPts.length === 0) {
+      return {
+        hasData: false,
+        anteriorText: "—",
+        atualText: "—",
+        deltaText: "Sem dados",
+        direction: "flat"
+      };
+    }
+    var last = validPts[validPts.length - 1];
+    var atualText = formatNumberBR(last.raw) + unitPart;
+    if (validPts.length === 1) {
+      return {
+        hasData: true,
+        anteriorText: "—",
+        atualText: atualText,
+        deltaText: "1º registro",
+        direction: "flat"
+      };
+    }
+    var prev = validPts[validPts.length - 2];
+    var anteriorText = formatNumberBR(prev.raw) + unitPart;
+    var diff1 = last.parsed.primary - prev.parsed.primary;
+    var direction = diff1 > 0 ? "up" : (diff1 < 0 ? "down" : "flat");
+    var deltaText;
+    if (last.parsed.isCompound && prev.parsed.isCompound) {
+      var diff2 = last.parsed.secondary - prev.parsed.secondary;
+      if (diff1 === 0 && diff2 === 0) {
+        deltaText = "Estável (0" + unitPart + ")";
+      } else {
+        deltaText = formatSignedDelta(diff1) + "/" + formatSignedDelta(diff2) + unitPart;
+      }
+    } else {
+      deltaText = diff1 === 0 ? ("Estável (0" + unitPart + ")") : (formatSignedDelta(diff1) + unitPart);
+    }
+    return {
+      hasData: true,
+      anteriorText: anteriorText,
+      atualText: atualText,
+      deltaText: deltaText,
+      deltaValue: Math.round(diff1 * 100) / 100,
+      direction: direction
+    };
+  }
+
+  function lmsValueForZ(lms, z) {
+    if (!lms || lms.M <= 0 || lms.S <= 0) return null;
+    if (Math.abs(lms.L) < 1e-6) {
+      return lms.M * Math.exp(lms.S * z);
+    }
+    var base = 1 + lms.L * lms.S * z;
+    if (base <= 0) return lms.M * 0.5;
+    return lms.M * Math.pow(base, 1 / lms.L);
+  }
+
+  function computeWhoCurvePoints(metricName, sex, agesYears) {
+    var key = normalizeAnthropometricMetric(metricName);
+    if (!key || !WHO_LMS[key]) return null;
+    var sx = String(sex || "M").toUpperCase() === "F" ? "F" : "M";
+    var table = WHO_LMS[key][sx];
+    var zMap = { p3: -1.8808, p15: -1.0364, p50: 0, p85: 1.0364, p97: 1.8808 };
+    var curves = { p3: [], p15: [], p50: [], p85: [], p97: [] };
+    var keys = ["p3", "p15", "p50", "p85", "p97"];
+    for (var i = 0; i < agesYears.length; i++) {
+      var lms = interpolateLms(table, agesYears[i] * 12);
+      for (var k = 0; k < keys.length; k++) {
+        var ck = keys[k];
+        var v = lmsValueForZ(lms, zMap[ck]);
+        curves[ck].push(Math.round(v * 10) / 10);
+      }
+    }
+    return curves;
+  }
+
   global.PercentileEngine = {
     normalCdf: normalCdf,
     zScoreToPercentile: zScoreToPercentile,
     calculateAgeMonths: calculateAgeMonths,
+    normalizeAnthropometricMetric: normalizeAnthropometricMetric,
+    shouldShowWhoPercentile: shouldShowWhoPercentile,
+    parseNumericValue: parseNumericValue,
+    classifyChartMode: classifyChartMode,
+    computeDeltaSummary: computeDeltaSummary,
+    computeWhoCurvePoints: computeWhoCurvePoints,
     computePediatricWhoPercentile: computePediatricWhoPercentile,
     computeReferenceRangePercentile: computeReferenceRangePercentile,
     computeClinicalMetricPercentile: computeClinicalMetricPercentile,
