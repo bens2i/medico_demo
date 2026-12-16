@@ -202,3 +202,81 @@ def test_first_consultation_registration_and_response_roundtrip():
     assert parsed["p"]["esc"] == "Colégio Girassol (1º ano)"
     assert parsed["p"]["atv"] == "Ballet e natação"
     assert len(parsed["r"]) == 2
+
+
+def test_triage_json_roundtrip_privacy_and_return_merge_with_new_questions():
+    res = run_node_json(
+        """
+        const linkPayload = {
+          v: "2",
+          e: "pediatria",
+          c: "Clínica Crescer",
+          m: "Dra. Júlia",
+          w: "5511999999999",
+          em: "recepcao@crescer.com",
+          md: "1",
+          dt: "16/12/2026",
+          p: { id: "", n: "", sx: "", dn: "", end: "", esc: "", atv: "" },
+          q: []
+        };
+        const reg = {
+          n: "Lucas Mendes Oliveira",
+          dn: "18/07/2021",
+          end: "Rua Bela Cintra, 430",
+          esc: "Escola Girassol",
+          atv: "Natação e futebol"
+        };
+        const answers = [
+          { id: "queixa", secao: "base", pergunta: "Queixa", tipo: "textarea", opcoes: [], valorAnterior: "", valorAtual: "Tosse seca", status: "novo" },
+          { id: "ped_febre", secao: "especifica", pergunta: "Teve febre?", tipo: "radio", opcoes: ["Não", "Sim"], valorAnterior: "", valorAtual: "Não", status: "novo", regraRisco: { nivel: "alto", orientacaoManejo: "SECRETO" } }
+        ];
+
+        const triageJson = LinkCodec.buildTriageJsonPayload(linkPayload, answers, "Pediatria", reg);
+        const serialized = JSON.stringify(triageJson);
+        const validated = LinkCodec.parseAndValidateTriageJson(serialized, ["pediatria", "clinica_geral"]);
+        const filename = LinkCodec.buildTriageJsonFilename(validated.paciente.nome, validated.dataEnvio);
+
+        // Mesclagem no Retorno com uma pergunta nova criada pelo médico no editor
+        const specialty = {
+          id: "pediatria",
+          nome: "Pediatria",
+          clinicaFicticia: "Clínica Crescer",
+          medicoFicticio: "Dra. Júlia",
+          perguntasEspecificas: []
+        };
+        const spState = {
+          perguntasConfig: [
+            { id: "ped_febre", label: "Teve febre?", tipo: "radio", opcoes: ["Não", "Sim"], regraRisco: { gatilhos: ["Sim"], nivel: "alto", orientacaoManejo: "SECRETO" } },
+            { id: "custom_nova", label: "Nova pergunta do médico", tipo: "text", opcoes: [] }
+          ]
+        };
+        const returnPayload = LinkCodec.buildReturnPayloadFromTriageJson(validated, specialty, spState, { whatsapp: "5511999999999", email: "a@b.com" });
+        const returnLink = LinkCodec.buildPatientLink("https://bens2i.com/medico_demo/paciente.html", returnPayload);
+        const decodedReturn = LinkCodec.decodeLinkPayload(returnLink);
+
+        let invalidRejected = false;
+        try {
+          LinkCodec.parseAndValidateTriageJson('{"tipoArquivo":"outro"}', ["pediatria"]);
+        } catch (e) {
+          invalidRejected = true;
+        }
+
+        return { serialized, validated, filename, decodedReturn, invalidRejected };
+        """
+    )
+
+    assert "regraRisco" not in res["serialized"]
+    assert "orientacaoManejo" not in res["serialized"]
+    assert res["validated"]["tipoArquivo"] == "triagem_paciente"
+    assert res["validated"]["schemaVersion"] == "1.0"
+    assert res["filename"] == "triagem_lucas_mendes_oliveira_16-12-2026.json"
+    assert res["invalidRejected"] is True
+
+    dec = res["decodedReturn"]
+    assert dec["md"] == "r"
+    assert dec["p"]["n"] == "Lucas Mendes Oliveira"
+    by_id = {q["i"]: q for q in dec["q"]}
+    assert by_id["queixa"]["a"] == "Tosse seca"
+    assert by_id["ped_febre"]["a"] == "Não"
+    assert by_id["custom_nova"]["a"] == ""
+
