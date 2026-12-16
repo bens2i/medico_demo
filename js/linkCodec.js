@@ -485,6 +485,197 @@
     );
   }
 
+  function slugifyName(str) {
+    return String(str || "paciente")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "") || "paciente";
+  }
+
+  function buildTriageJsonFilename(pacienteNome, dataEnvio) {
+    var slug = slugifyName(pacienteNome);
+    var dt = String(dataEnvio || getTodayBR()).replace(/\//g, "-");
+    return "triagem_" + slug + "_" + dt + ".json";
+  }
+
+  function buildTriageJsonPayload(linkPayload, answersList, specialtyName, patientRegOverride) {
+    var isRetorno = linkPayload && (linkPayload.md === "r" || linkPayload.modo === "retorno");
+    var reg = normalizePatientRegistration(patientRegOverride || (linkPayload && linkPayload.p));
+    var list = Array.isArray(answersList) ? answersList : [];
+    var respostas = [];
+
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      var ant = String(item.valorAnterior !== undefined ? item.valorAnterior : (item.a || "")).trim();
+      var atu = String(item.valorAtual !== undefined ? item.valorAtual : (item.v || "")).trim();
+      var st = item.status || item.st;
+      if (!st || (st !== "novo" && st !== "mantido" && st !== "alterado")) {
+        if (isRetorno) {
+          st = ant.toLowerCase() === atu.toLowerCase() ? "mantido" : "alterado";
+        } else {
+          st = "novo";
+        }
+      }
+      var secao = (item.secao === "base" || item.s === "b") ? "base" : "especifica";
+      var tipo = String(item.tipo || item.t || "text");
+      var opcoes = Array.isArray(item.opcoes) ? item.opcoes.slice() : (Array.isArray(item.o) ? item.o.slice() : []);
+
+      // Regra de privacidade clínica: nunca incluir regraRisco nem orientacaoManejo
+      respostas.push({
+        id: String(item.id || item.i || ""),
+        secao: secao,
+        pergunta: String(item.pergunta || item.l || ""),
+        tipo: tipo,
+        opcoes: opcoes,
+        valorAnterior: isRetorno ? ant : "",
+        valorAtual: atu,
+        status: st
+      });
+    }
+
+    return {
+      schemaVersion: "1.0",
+      tipoArquivo: "triagem_paciente",
+      especialidadeId: String((linkPayload && (linkPayload.e || linkPayload.especialidadeId)) || "clinica_geral"),
+      especialidadeNome: String(specialtyName || (linkPayload && linkPayload.especialidadeNome) || ""),
+      clinicaNome: String((linkPayload && (linkPayload.c || linkPayload.clinicaNome)) || ""),
+      medicoNome: String((linkPayload && (linkPayload.m || linkPayload.medicoNome)) || ""),
+      modo: isRetorno ? "retorno" : "primeira_consulta",
+      dataEnvio: String((linkPayload && (linkPayload.dt || linkPayload.dataEnvio)) || getTodayBR()),
+      paciente: {
+        nome: reg.n,
+        dataNascimento: reg.dn,
+        endereco: reg.end,
+        escolaOuOcupacao: reg.esc,
+        atividades: reg.atv
+      },
+      respostas: respostas
+    };
+  }
+
+  function parseAndValidateTriageJson(rawInput, validSpecialtyIds) {
+    var obj;
+    if (typeof rawInput === "string") {
+      try {
+        obj = JSON.parse(rawInput);
+      } catch (e) {
+        throw new Error("Arquivo JSON inválido ou corrompido.");
+      }
+    } else if (rawInput && typeof rawInput === "object") {
+      obj = rawInput;
+    } else {
+      throw new Error("Conteúdo de triagem inválido.");
+    }
+
+    if (!obj || obj.tipoArquivo !== "triagem_paciente") {
+      throw new Error('Arquivo não reconhecido: esperado tipoArquivo "triagem_paciente".');
+    }
+    if (!obj.especialidadeId || typeof obj.especialidadeId !== "string") {
+      throw new Error("Campo especialidadeId ausente ou inválido no JSON.");
+    }
+    if (Array.isArray(validSpecialtyIds) && validSpecialtyIds.length > 0) {
+      if (validSpecialtyIds.indexOf(obj.especialidadeId) === -1) {
+        throw new Error("Especialidade desconhecida no JSON: " + obj.especialidadeId);
+      }
+    }
+    if (!Array.isArray(obj.respostas)) {
+      throw new Error("Campo respostas ausente ou inválido no JSON.");
+    }
+    if (!obj.paciente || typeof obj.paciente !== "object") {
+      obj.paciente = { nome: "", dataNascimento: "", endereco: "", escolaOuOcupacao: "", atividades: "" };
+    }
+
+    return obj;
+  }
+
+  function buildReturnPayloadFromTriageJson(triageJson, specialty, spState, clinicConfig) {
+    var validated = parseAndValidateTriageJson(triageJson);
+    var cfg = clinicConfig || {};
+    var respById = {};
+    for (var i = 0; i < validated.respostas.length; i++) {
+      var r = validated.respostas[i];
+      respById[r.id] = r;
+    }
+
+    var perguntasSpec = (spState && Array.isArray(spState.perguntasConfig))
+      ? spState.perguntasConfig
+      : ((specialty && specialty.perguntasEspecificas) || []);
+
+    var baseDefs = [
+      { id: "queixa", label: "Queixa principal / Motivo da consulta", tipo: "textarea" },
+      { id: "medicamentos", label: "Medicamentos em uso (um por linha ou separados por ponto e vírgula)", tipo: "textarea" },
+      { id: "alergias", label: "Alergias conhecidas", tipo: "textarea" },
+      { id: "condicoesCronicas", label: "Condições crônicas / Comorbidades", tipo: "textarea" }
+    ];
+
+    var questions = [];
+    for (var b = 0; b < baseDefs.length; b++) {
+      var bd = baseDefs[b];
+      var prevB = respById[bd.id] ? String(respById[bd.id].valorAtual || "") : "";
+      questions.push({
+        i: bd.id,
+        s: "b",
+        l: bd.label,
+        t: bd.tipo,
+        o: [],
+        a: prevB
+      });
+    }
+
+    // Mescla perguntas atuais da especialidade (incluindo novas criadas pelo médico com valorAnterior vazio)
+    for (var p = 0; p < perguntasSpec.length; p++) {
+      var pq = perguntasSpec[p];
+      var prevSpec = respById[pq.id] ? String(respById[pq.id].valorAtual || "") : "";
+      questions.push(stripRiskMetadata({
+        i: pq.id,
+        s: "e",
+        l: pq.label,
+        t: pq.tipo || "text",
+        o: Array.isArray(pq.opcoes) ? pq.opcoes : [],
+        a: prevSpec
+      }));
+    }
+
+    var pac = validated.paciente || {};
+    return {
+      v: "2",
+      e: String((specialty && specialty.id) || validated.especialidadeId),
+      c: String((specialty && specialty.clinicaFicticia) || validated.clinicaNome || ""),
+      m: String((specialty && specialty.medicoFicticio) || validated.medicoNome || ""),
+      w: sanitizePhone(cfg.whatsapp || ""),
+      em: String(cfg.email || "").trim(),
+      md: "r",
+      dt: getTodayBR(),
+      p: {
+        id: "",
+        n: String(pac.nome || ""),
+        sx: "",
+        dn: String(pac.dataNascimento || ""),
+        end: String(pac.endereco || ""),
+        esc: String(pac.escolaOuOcupacao || ""),
+        atv: String(pac.atividades || "")
+      },
+      q: questions
+    };
+  }
+
+  function downloadTriageJson(filename, jsonObj) {
+    var content = typeof jsonObj === "string" ? jsonObj : JSON.stringify(jsonObj, null, 2);
+    var blob = new Blob([content], { type: "application/json;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "triagem_paciente.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
   global.LinkCodec = {
     START_MARKER: START_MARKER,
     END_MARKER: END_MARKER,
@@ -500,6 +691,11 @@
     buildPatientLink: buildPatientLink,
     buildResponseMessage: buildResponseMessage,
     parseResponseMessage: parseResponseMessage,
+    buildTriageJsonFilename: buildTriageJsonFilename,
+    buildTriageJsonPayload: buildTriageJsonPayload,
+    parseAndValidateTriageJson: parseAndValidateTriageJson,
+    buildReturnPayloadFromTriageJson: buildReturnPayloadFromTriageJson,
+    downloadTriageJson: downloadTriageJson,
     buildWhatsAppUrl: buildWhatsAppUrl,
     buildMailtoUrl: buildMailtoUrl
   };
