@@ -1,11 +1,12 @@
-/* patientApp.js — Controlador exclusivo de paciente.html (leitura CSV -> formulário limpo -> exportar/compartilhar CSV) */
+/* patientApp.js — Controlador exclusivo e 100% stateless de paciente.html (lê #d=... -> preenche -> envia via WhatsApp/E-mail) */
 (function (global) {
   "use strict";
 
-  var PREVIEW_STORAGE_KEY = "jornada_paciente_preview_csv";
-
   var currentPayload = null;
+  var currentAnswers = {}; // { [questionId]: string }
   var editStates = {}; // { [questionId]: "mantem" | "alterar" }
+  var isDemoFallback = false;
+  var demoNoticeReason = "";
   var currentTheme = "light";
 
   function escapeHtml(str) {
@@ -25,15 +26,48 @@
     container.appendChild(el);
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
-    }, 3200);
+    }, 3400);
   }
 
-  function getQueryParam(name) {
+  function fallbackCopyText(text) {
     try {
-      var params = new URLSearchParams(global.location.search);
-      return params.get(name);
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
     } catch (e) {
-      return null;
+      return false;
+    }
+  }
+
+  function copyText(text, successMsg) {
+    var msg = successMsg || "Resposta copiada!";
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        navigator.clipboard.writeText(text).then(
+          function () {
+            showToast(msg);
+          },
+          function () {
+            if (fallbackCopyText(text)) showToast(msg);
+            else showToast("Não foi possível copiar automaticamente. Copie o texto manualmente.");
+          }
+        );
+        return;
+      } catch (e) {
+        // fallback
+      }
+    }
+    if (fallbackCopyText(text)) {
+      showToast(msg);
+    } else {
+      showToast("Não foi possível copiar automaticamente. Copie o texto manualmente.");
     }
   }
 
@@ -54,235 +88,152 @@
     }
   }
 
-  function loadPayload(payload) {
+  function loadPayload(payload, demoFlag, reason) {
     currentPayload = payload;
+    currentAnswers = {};
     editStates = {};
-    var isRetorno = payload && payload.meta && payload.meta.modo === "retorno";
-    var perguntas = (payload && payload.perguntas) || [];
-    for (var i = 0; i < perguntas.length; i++) {
-      var q = perguntas[i];
-      var hasPrev = isRetorno && String(q.resposta_anterior || "").trim() !== "";
-      editStates[q.id] = hasPrev ? "mantem" : "alterar";
+    isDemoFallback = Boolean(demoFlag);
+    demoNoticeReason = reason || "";
+
+    var isRetorno = payload && payload.md === "r";
+    var questions = (payload && payload.q) || [];
+    for (var i = 0; i < questions.length; i++) {
+      var q = questions[i];
+      var prev = String(q.a || "");
+      var hasPrev = isRetorno && prev.trim() !== "";
+      currentAnswers[q.i] = hasPrev ? prev : "";
+      editStates[q.i] = hasPrev ? "mantem" : "alterar";
     }
     render();
   }
 
-  function loadDemoPayload(espId, modo) {
-    var sp = getSpecialtyById(espId || "clinica_geral");
-    if (!sp || !global.CsvCodec) return;
-    var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, null, modo === "retorno" ? "retorno" : "primeira_consulta");
-    loadPayload(payload);
-    showToast(
-      modo === "retorno"
-        ? "Exemplo de Retorno carregado (" + sp.nome + ")."
-        : "Exemplo de 1ª Consulta carregado (" + sp.nome + ")."
+  function loadDefaultDemoPayload(reason) {
+    var sp = getSpecialtyById("clinica_geral");
+    if (!sp || !global.LinkCodec) return;
+    var payload = global.LinkCodec.buildLinkPayloadFromState(
+      sp,
+      null,
+      "retorno",
+      { whatsapp: "5511999999999", email: "recepcao@clinicaexemplo.com.br" }
     );
+    loadPayload(payload, true, reason || "Você acessou esta página diretamente sem um link personalizado da clínica. Exibindo formulário de demonstração.");
   }
 
-  function loadCsvText(csvText) {
-    try {
-      var parsed = global.CsvCodec.parseTriagem(csvText);
-      loadPayload(parsed);
-      showToast("Formulário carregado com sucesso!");
-    } catch (err) {
-      showToast("Erro ao ler o arquivo CSV: " + (err && err.message ? err.message : "formato inválido."));
+  function loadFromLocationHash() {
+    var hash = String(global.location.hash || "");
+    if (hash && hash.indexOf("d=") !== -1 && global.LinkCodec) {
+      try {
+        var decoded = global.LinkCodec.decodeLinkPayload(hash);
+        loadPayload(decoded, false, "");
+        return;
+      } catch (e) {
+        loadDefaultDemoPayload("Não foi possível ler os parâmetros do link recebido. Exibindo formulário de demonstração.");
+        return;
+      }
     }
+    loadDefaultDemoPayload();
   }
 
-  function computeFinalPayloadForExport() {
-    if (!currentPayload) return null;
-    var isRetorno = currentPayload.meta.modo === "retorno";
-    var perguntasOut = [];
+  function buildCurrentResponseObject() {
+    if (!currentPayload || !global.LinkCodec) return null;
+    var isRetorno = currentPayload.md === "r";
+    var rows = [];
 
-    for (var i = 0; i < currentPayload.perguntas.length; i++) {
-      var q = currentPayload.perguntas[i];
-      var ant = String(q.resposta_anterior || "").trim();
-      var atu = String(q.resposta_atual || "").trim();
-      var statusDiff = "pendente";
+    for (var i = 0; i < currentPayload.q.length; i++) {
+      var q = currentPayload.q[i];
+      var ant = String(q.a || "").trim();
+      var val = String(currentAnswers[q.i] !== undefined ? currentAnswers[q.i] : "").trim();
+      var st = "novo";
 
       if (isRetorno) {
-        if (!ant && atu) {
-          statusDiff = "adicionado";
-        } else if (ant && !atu) {
-          statusDiff = "removido";
-        } else if (ant.toLowerCase() !== atu.toLowerCase()) {
-          statusDiff = "alterado";
+        if (!ant && val) {
+          st = "alterado";
+        } else if (ant.toLowerCase() === val.toLowerCase()) {
+          st = "mantido";
         } else {
-          statusDiff = "inalterado";
+          st = "alterado";
         }
       } else {
-        statusDiff = atu ? "adicionado" : "pendente";
+        st = val ? "novo" : "pendente";
       }
 
-      perguntasOut.push({
-        id: q.id,
-        secao: q.secao,
-        pergunta: q.pergunta,
-        tipo_campo: q.tipo_campo,
-        opcoes: q.opcoes,
-        resposta_anterior: q.resposta_anterior,
-        resposta_atual: q.resposta_atual,
-        status_diff: statusDiff,
-        // Preserva metadados internos no CSV sem jamais exibi-los na interface do paciente
-        regraRisco: q.regraRisco || null
+      rows.push({
+        i: q.i,
+        l: q.l,
+        a: q.a || "",
+        v: currentAnswers[q.i] !== undefined ? currentAnswers[q.i] : "",
+        st: st
       });
     }
 
-    return {
-      meta: currentPayload.meta,
-      perguntas: perguntasOut
-    };
+    var sp = getSpecialtyById(currentPayload.e);
+    var spName = (sp && sp.id === currentPayload.e) ? sp.nome : currentPayload.e;
+    return global.LinkCodec.buildResponseMessage(currentPayload, rows, spName);
   }
 
-  function exportOrShareCsv() {
-    var finalPayload = computeFinalPayloadForExport();
-    if (!finalPayload) return;
-
-    var csvContent = global.CsvCodec.serializeTriagem(finalPayload);
-    var safeName = String(finalPayload.meta.paciente_nome || "paciente")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_|_$/g, "");
-    var filename = "triagem_preenchida_" + (safeName || "paciente") + ".csv";
-
-    try {
-      if (typeof File === "function" && navigator.share && navigator.canShare) {
-        var csvFile = new File([csvContent], filename, { type: "text/csv;charset=utf-8" });
-        if (navigator.canShare({ files: [csvFile] })) {
-          navigator.share({
-            title: "Triagem Pré-Consulta Preenchida",
-            text: "Segue o arquivo CSV preenchido da minha pré-consulta.",
-            files: [csvFile]
-          }).then(function () {
-            showToast("Arquivo compartilhado com sucesso!");
-          }).catch(function () {
-            // Usuário cancelou ou navegador bloqueou share -> fallback download
-            global.CsvCodec.downloadCsv(filename, csvContent);
-            showToast("Arquivo CSV salvo! Envie este arquivo para a clínica pelo WhatsApp.");
-          });
-          return;
-        }
-      }
-    } catch (e) {
-      // Segue para fallback de download
-    }
-
-    global.CsvCodec.downloadCsv(filename, csvContent);
-    showToast("Arquivo CSV salvo! Envie este arquivo para a clínica pelo WhatsApp.");
-  }
-
-  function renderUploadScreen(root) {
-    var titleEl = document.getElementById("patient-clinic-title");
-    var subEl = document.getElementById("patient-clinic-subtitle");
-    if (titleEl) titleEl.textContent = "Pré-Consulta do Paciente";
-    if (subEl) subEl.textContent = "Abra o arquivo .csv enviado pela clínica para preencher sua triagem.";
-
-    root.innerHTML =
-      '<div class="stack">' +
-        '<div class="card stack">' +
-          '<div class="card-header">' +
-            '<div>' +
-              '<h2 class="card-title">1. Abrir Arquivo de Triagem (.csv)</h2>' +
-              '<p class="card-subtitle">Selecione o arquivo enviado pela recepção da clínica no seu celular ou computador.</p>' +
-            '</div>' +
-          '</div>' +
-          '<div class="form-group">' +
-            '<label class="form-label" for="patient-csv-input">Arquivo CSV da clínica</label>' +
-            '<input type="file" id="patient-csv-input" class="form-control" accept=".csv,text/csv">' +
-          '</div>' +
-        '</div>' +
-        '<div class="card stack">' +
-          '<div class="card-header">' +
-            '<div>' +
-              '<h3 class="card-title">Está testando sem um arquivo CSV em mãos?</h3>' +
-              '<p class="card-subtitle">Carregue um formulário de demonstração instantaneamente:</p>' +
-            '</div>' +
-          '</div>' +
-          '<div class="block-actions">' +
-            '<button type="button" class="btn btn-primary" data-action="demo-retorno">Carregar Exemplo — Retorno</button>' +
-            '<button type="button" class="btn btn-secondary" data-action="demo-primeira">Carregar Exemplo — 1ª Consulta</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-
-    var fileInput = root.querySelector("#patient-csv-input");
-    if (fileInput) {
-      fileInput.addEventListener("change", function () {
-        var file = this.files && this.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          loadCsvText(ev.target.result);
-        };
-        reader.readAsText(file, "UTF-8");
-      });
-    }
-
-    var btnRet = root.querySelector('[data-action="demo-retorno"]');
-    if (btnRet) {
-      btnRet.addEventListener("click", function () {
-        loadDemoPayload("clinica_geral", "retorno");
-      });
-    }
-    var btnPrim = root.querySelector('[data-action="demo-primeira"]');
-    if (btnPrim) {
-      btnPrim.addEventListener("click", function () {
-        loadDemoPayload("clinica_geral", "primeira_consulta");
-      });
+  function updateLimitWarningIfPresent() {
+    var warnEl = document.getElementById("patient-wa-limit-warning");
+    if (!warnEl) return;
+    var built = buildCurrentResponseObject();
+    if (built && built.exceedsWaLimit) {
+      warnEl.hidden = false;
+    } else {
+      warnEl.hidden = true;
     }
   }
 
   function renderQuestionField(q, isRetorno) {
-    var hasPrev = isRetorno && String(q.resposta_anterior || "").trim() !== "";
-    var st = editStates[q.id] || (hasPrev ? "mantem" : "alterar");
+    var prev = String(q.a || "");
+    var hasPrev = isRetorno && prev.trim() !== "";
+    var st = editStates[q.i] || (hasPrev ? "mantem" : "alterar");
     var editing = !hasPrev || st === "alterar";
-    var val = q.resposta_atual !== undefined ? q.resposta_atual : "";
+    var val = currentAnswers[q.i] !== undefined ? currentAnswers[q.i] : "";
 
     var html = '<div class="form-group">';
-    html += '<label class="form-label" for="pq-' + escapeHtml(q.id) + '">' + escapeHtml(q.pergunta) + '</label>';
+    html += '<label class="form-label" for="pq-' + escapeHtml(q.i) + '">' + escapeHtml(q.l) + '</label>';
 
     if (hasPrev && !editing) {
       html +=
         '<div class="prev-value-box">' +
           '<strong>Registrado na última consulta:</strong><br>' +
-          escapeHtml(val || q.resposta_anterior).replace(/\n/g, "<br>") +
+          escapeHtml(val || prev).replace(/\n/g, "<br>") +
         '</div>';
-    } else if (q.tipo_campo === "select") {
-      html += '<select id="pq-' + escapeHtml(q.id) + '" class="form-select" data-pq-id="' + escapeHtml(q.id) + '">';
+    } else if (q.t === "select") {
+      html += '<select id="pq-' + escapeHtml(q.i) + '" class="form-select" data-pq-id="' + escapeHtml(q.i) + '">';
       html += '<option value="">Selecione uma opção...</option>';
-      for (var o = 0; o < q.opcoes.length; o++) {
-        var opt = q.opcoes[o];
+      for (var o = 0; o < q.o.length; o++) {
+        var opt = q.o[o];
         html += '<option value="' + escapeHtml(opt) + '"' + (opt === val ? ' selected' : '') + '>' + escapeHtml(opt) + '</option>';
       }
       html += '</select>';
-    } else if (q.tipo_campo === "radio") {
+    } else if (q.t === "radio") {
       html += '<div class="radio-group">';
-      for (var r = 0; r < q.opcoes.length; r++) {
-        var ropt = q.opcoes[r];
+      for (var r = 0; r < q.o.length; r++) {
+        var ropt = q.o[r];
         html +=
           '<label class="radio-option">' +
-            '<input type="radio" name="pq-' + escapeHtml(q.id) + '" value="' + escapeHtml(ropt) + '" data-pq-id="' + escapeHtml(q.id) + '"' + (ropt === val ? ' checked' : '') + '>' +
+            '<input type="radio" name="pq-' + escapeHtml(q.i) + '" value="' + escapeHtml(ropt) + '" data-pq-id="' + escapeHtml(q.i) + '"' + (ropt === val ? ' checked' : '') + '>' +
             '<span>' + escapeHtml(ropt) + '</span>' +
           '</label>';
       }
       html += '</div>';
-    } else if (q.tipo_campo === "textarea" || q.tipo_campo === "list") {
+    } else if (q.t === "textarea" || q.t === "list") {
       html +=
-        '<textarea id="pq-' + escapeHtml(q.id) + '" class="form-textarea" data-pq-id="' + escapeHtml(q.id) + '" placeholder="Digite sua resposta...">' +
+        '<textarea id="pq-' + escapeHtml(q.i) + '" class="form-textarea" data-pq-id="' + escapeHtml(q.i) + '" placeholder="Digite sua resposta...">' +
           escapeHtml(val) +
         '</textarea>';
     } else {
       html +=
-        '<input type="text" id="pq-' + escapeHtml(q.id) + '" class="form-control" data-pq-id="' + escapeHtml(q.id) + '" value="' + escapeHtml(val) + '" placeholder="Digite sua resposta...">';
+        '<input type="text" id="pq-' + escapeHtml(q.i) + '" class="form-control" data-pq-id="' + escapeHtml(q.i) + '" value="' + escapeHtml(val) + '" placeholder="Digite sua resposta...">';
     }
 
     if (hasPrev) {
       html +=
         '<div class="block-actions">' +
           '<button type="button" class="btn btn-sm ' + (st === "mantem" ? 'btn-primary' : 'btn-secondary') + '" ' +
-            'data-action="toggle-pq" data-pq-id="' + escapeHtml(q.id) + '" data-status="mantem">Mantém igual</button>' +
+            'data-action="toggle-pq" data-pq-id="' + escapeHtml(q.i) + '" data-status="mantem">Mantém igual</button>' +
           '<button type="button" class="btn btn-sm ' + (st === "alterar" ? 'btn-change' : 'btn-secondary') + '" ' +
-            'data-action="toggle-pq" data-pq-id="' + escapeHtml(q.id) + '" data-status="alterar">Alterar</button>' +
+            'data-action="toggle-pq" data-pq-id="' + escapeHtml(q.i) + '" data-status="alterar">Alterar</button>' +
         '</div>';
     }
 
@@ -292,50 +243,56 @@
 
   function render() {
     var root = document.getElementById("patient-app-root");
-    if (!root) return;
+    if (!root || !currentPayload) return;
 
-    if (!currentPayload) {
-      renderUploadScreen(root);
-      return;
-    }
-
-    var meta = currentPayload.meta || {};
-    var isRetorno = meta.modo === "retorno";
+    var isRetorno = currentPayload.md === "r";
+    var sp = getSpecialtyById(currentPayload.e);
+    var spName = (sp && sp.id === currentPayload.e) ? sp.nome : currentPayload.e;
 
     var titleEl = document.getElementById("patient-clinic-title");
     var subEl = document.getElementById("patient-clinic-subtitle");
-    if (titleEl) titleEl.textContent = meta.clinica_nome || "Pré-Consulta do Paciente";
+    if (titleEl) titleEl.textContent = currentPayload.c || "Pré-Consulta do Paciente";
     if (subEl) {
       subEl.textContent =
-        (meta.especialidade_nome || "Consulta") +
-        (meta.medico_nome ? " • " + meta.medico_nome : "");
+        (spName || "Consulta") +
+        (currentPayload.m ? " • " + currentPayload.m : "");
     }
 
     var baseQuestions = [];
     var specQuestions = [];
-    for (var i = 0; i < currentPayload.perguntas.length; i++) {
-      if (currentPayload.perguntas[i].secao === "base") {
-        baseQuestions.push(currentPayload.perguntas[i]);
+    for (var i = 0; i < currentPayload.q.length; i++) {
+      if (currentPayload.q[i].s === "b") {
+        baseQuestions.push(currentPayload.q[i]);
       } else {
-        specQuestions.push(currentPayload.perguntas[i]);
+        specQuestions.push(currentPayload.q[i]);
       }
     }
 
+    var builtPreview = buildCurrentResponseObject();
+    var showLimitWarn = Boolean(builtPreview && builtPreview.exceedsWaLimit);
+
     var html = '<div class="stack">';
+
+    if (isDemoFallback) {
+      html +=
+        '<div class="callout-info" role="note">' +
+          '<strong>Modo Demonstração</strong>' +
+          escapeHtml(demoNoticeReason) +
+        '</div>';
+    }
 
     // Cabeçalho da triagem do paciente
     html +=
       '<div class="card">' +
-        '<div class="card-header">' +
+        '<div class="card-header" style="margin-bottom:0;">' +
           '<div>' +
-            '<h2 class="card-title">Olá, ' + escapeHtml(meta.paciente_nome || "Paciente") + '!</h2>' +
+            '<h2 class="card-title">Olá, ' + escapeHtml((currentPayload.p && currentPayload.p.n) || "Paciente") + '!</h2>' +
             '<p class="card-subtitle">' +
               (isRetorno
-                ? 'Modo <strong>Retorno / Atualização</strong> — confirme se seus dados continuam iguais ou clique em <strong>Alterar</strong> apenas no que mudou.'
+                ? 'Modo <strong>Retorno / Remarcação</strong> — confirme se seus dados continuam iguais ou clique em <strong>Alterar</strong> apenas no que mudou.'
                 : 'Modo <strong>1ª Consulta</strong> — preencha os campos abaixo para agilizar seu atendimento.') +
             '</p>' +
           '</div>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-action="load-another-csv">Trocar CSV</button>' +
         '</div>' +
       '</div>';
 
@@ -357,20 +314,28 @@
       html += '</div>';
     }
 
-    // Botão de envio/compartilhamento final
+    // Card final de envio direto (WhatsApp / E-mail / Copiar)
     html +=
       '<div class="card stack">' +
-        '<h3 class="card-title">Finalizar e Devolver à Clínica</h3>' +
-        '<p class="card-subtitle">Ao clicar abaixo, o arquivo <strong>.csv</strong> preenchido será compartilhado ou salvo no seu dispositivo para envio à recepção.</p>' +
+        '<h3 class="card-title">Finalizar e Enviar à Clínica</h3>' +
+        '<p class="card-subtitle">Suas respostas não ficam salvas neste navegador. Escolha abaixo como prefere enviar diretamente para a recepção.</p>' +
+        '<div id="patient-wa-limit-warning" class="callout-info" role="note"' + (showLimitWarn ? '' : ' hidden') + '>' +
+          '<strong>Mensagem longa para abertura direta no WhatsApp:</strong>' +
+          'Como o texto ultrapassou o limite recomendado de 1.800 caracteres para links diretos, recomendamos clicar em <strong>Copiar Mensagem Completa</strong> e colar diretamente na conversa do WhatsApp da clínica.' +
+        '</div>' +
         '<div class="block-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="export-patient-csv">Enviar / Baixar CSV Preenchido</button>' +
+          '<button type="button" class="btn btn-primary" data-action="send-whatsapp">Enviar Respostas via WhatsApp</button>' +
+          '<button type="button" class="btn btn-secondary" data-action="send-email">Enviar por E-mail</button>' +
+          '<button type="button" class="btn btn-change" data-action="copy-response">' +
+            (showLimitWarn ? 'Copiar Mensagem Completa' : 'Copiar Resposta') +
+          '</button>' +
         '</div>' +
       '</div>';
 
     html += '</div>';
     root.innerHTML = html;
 
-    // Bind events
+    // Bind events — Mantém igual / Alterar
     var toggleBtns = root.querySelectorAll('[data-action="toggle-pq"]');
     for (var tb = 0; tb < toggleBtns.length; tb++) {
       toggleBtns[tb].addEventListener("click", function () {
@@ -378,9 +343,9 @@
         var st = this.getAttribute("data-status");
         editStates[qid] = st;
         if (st === "mantem") {
-          for (var idx = 0; idx < currentPayload.perguntas.length; idx++) {
-            if (currentPayload.perguntas[idx].id === qid) {
-              currentPayload.perguntas[idx].resposta_atual = currentPayload.perguntas[idx].resposta_anterior;
+          for (var idx = 0; idx < currentPayload.q.length; idx++) {
+            if (currentPayload.q[idx].i === qid) {
+              currentAnswers[qid] = currentPayload.q[idx].a || "";
               break;
             }
           }
@@ -389,6 +354,7 @@
       });
     }
 
+    // Bind events — Inputs (sem re-render para não perder foco)
     var inputs = root.querySelectorAll("[data-pq-id]");
     for (var k = 0; k < inputs.length; k++) {
       var el = inputs[k];
@@ -396,26 +362,43 @@
       var evName = (el.tagName === "TEXTAREA" || el.type === "text") ? "input" : "change";
       el.addEventListener(evName, function () {
         var qid = this.getAttribute("data-pq-id");
-        var newVal = this.value;
-        for (var idx = 0; idx < currentPayload.perguntas.length; idx++) {
-          if (currentPayload.perguntas[idx].id === qid) {
-            currentPayload.perguntas[idx].resposta_atual = newVal;
-            break;
-          }
-        }
+        currentAnswers[qid] = this.value;
+        updateLimitWarningIfPresent();
       });
     }
 
-    var exportBtn = root.querySelector('[data-action="export-patient-csv"]');
-    if (exportBtn) {
-      exportBtn.addEventListener("click", exportOrShareCsv);
+    // Bind events — Envio WhatsApp / E-mail / Copiar
+    var waBtn = root.querySelector('[data-action="send-whatsapp"]');
+    if (waBtn) {
+      waBtn.addEventListener("click", function () {
+        var built = buildCurrentResponseObject();
+        if (!built) return;
+        if (built.exceedsWaLimit) {
+          copyText(built.text, "Mensagem longa copiada! Cole diretamente na conversa do WhatsApp da clínica.");
+        }
+        var waUrl = global.LinkCodec.buildWhatsAppUrl(currentPayload.w, built.text);
+        global.open(waUrl, "_blank", "noopener");
+      });
     }
 
-    var changeCsvBtn = root.querySelector('[data-action="load-another-csv"]');
-    if (changeCsvBtn) {
-      changeCsvBtn.addEventListener("click", function () {
-        currentPayload = null;
-        render();
+    var emailBtn = root.querySelector('[data-action="send-email"]');
+    if (emailBtn) {
+      emailBtn.addEventListener("click", function () {
+        var built = buildCurrentResponseObject();
+        if (!built) return;
+        var pacNome = (currentPayload.p && currentPayload.p.n) || "Paciente";
+        var subject = "Pré-Consulta Respondida — " + pacNome;
+        var mailUrl = global.LinkCodec.buildMailtoUrl(currentPayload.em, subject, built.text);
+        global.location.href = mailUrl;
+      });
+    }
+
+    var copyBtn = root.querySelector('[data-action="copy-response"]');
+    if (copyBtn) {
+      copyBtn.addEventListener("click", function () {
+        var built = buildCurrentResponseObject();
+        if (!built) return;
+        copyText(built.text, "Resposta completa copiada! Agora basta colar no WhatsApp ou E-mail da clínica.");
       });
     }
   }
@@ -428,25 +411,8 @@
       });
     }
 
-    // Verifica se foi aberto pelo Painel do Médico em modo de simulação com CSV temporário
-    if (getQueryParam("preview") === "1") {
-      try {
-        var previewCsv = global.localStorage.getItem(PREVIEW_STORAGE_KEY);
-        if (previewCsv) {
-          loadCsvText(previewCsv);
-          return;
-        }
-      } catch (e) {
-        // segue para demo ou upload
-      }
-    }
-
-    if (getQueryParam("demo") === "1") {
-      loadDemoPayload(getQueryParam("esp") || "clinica_geral", getQueryParam("modo") || "retorno");
-      return;
-    }
-
-    render();
+    global.addEventListener("hashchange", loadFromLocationHash);
+    loadFromLocationHash();
   }
 
   if (document.readyState === "loading") {
