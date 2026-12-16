@@ -711,6 +711,89 @@ textarea:focus-visible {
   gap: 6px;
 }
 
+/* Patient Identification & Full Anamnesis Cards (Aba 2) */
+.patient-id-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.patient-id-field {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.patient-id-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.anamnesis-item {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.anamnesis-item.is-changed {
+  border-color: var(--change-border);
+  background: var(--change-soft);
+  color: var(--change-text);
+}
+
+.anamnesis-item.is-risk-high {
+  border-color: var(--risk-high-border);
+  background: var(--risk-high-soft);
+  color: var(--risk-high-text);
+}
+
+.anamnesis-item.is-risk-mod {
+  border-color: var(--risk-mod-border);
+  background: var(--risk-mod-soft);
+  color: var(--risk-mod-text);
+}
+
+.collapsible-card > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 1.02rem;
+}
+
+.collapsible-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.collapsible-card > summary::after {
+  content: "Expandir ▾";
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.collapsible-card[open] > summary::after {
+  content: "Recolher ▴";
+}
+
+.percentile-legend {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+
 /* Desktop & Tablet >= 768px */
 @media (min-width: 768px) {
   .app-header {
@@ -754,6 +837,10 @@ textarea:focus-visible {
   }
 
   .grid-2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .patient-id-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 
