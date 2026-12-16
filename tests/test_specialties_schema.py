@@ -56,6 +56,28 @@ def test_specialty_required_fields_and_minimums():
         assert pac["nome"].strip() and pac["idade"].strip(), f"{sid}: dados do paciente vazios"
         assert DATE_RE.match(pac["ultimaConsulta"]), f"{sid}: ultimaConsulta inválida"
 
+        pacientes = sp.get("pacientes")
+        assert isinstance(pacientes, list) and len(pacientes) >= 3, (
+            f"{sid}: mínimo 3 pacientes fictícios em 'pacientes'"
+        )
+        pac_ids = set()
+        for p_item in pacientes:
+            assert p_item["id"].strip() and p_item["id"] not in pac_ids, f"{sid}: id de paciente inválido/duplicado"
+            pac_ids.add(p_item["id"])
+            assert p_item["nome"].strip(), f"{sid}: paciente sem nome"
+            assert p_item["sexo"] in ("M", "F"), f"{sid}: sexo inválido para {p_item['id']}"
+            assert DATE_RE.match(p_item["dataNascimento"]), f"{sid}: dataNascimento inválida para {p_item['id']}"
+            assert p_item["endereco"].strip(), f"{sid}: endereço vazio para {p_item['id']}"
+            assert p_item["escolaOuOcupacao"].strip(), f"{sid}: escolaOuOcupacao vazio para {p_item['id']}"
+            assert p_item["atividades"].strip(), f"{sid}: atividades vazio para {p_item['id']}"
+            assert DATE_RE.match(p_item["ultimaConsulta"]), f"{sid}: ultimaConsulta inválida para {p_item['id']}"
+            resp_ant = p_item.get("respostasAnteriores")
+            assert isinstance(resp_ant, dict), f"{sid}: respostasAnteriores ausente para {p_item['id']}"
+            assert resp_ant["queixaAnterior"].strip(), f"{sid}: queixaAnterior vazia para {p_item['id']}"
+            for list_key in ("medicamentos", "alergias", "condicoesCronicas"):
+                assert isinstance(resp_ant[list_key], list), f"{sid}: {list_key} deve ser lista em {p_item['id']}"
+            assert isinstance(resp_ant.get("especificas"), dict), f"{sid}: especificas deve ser dict em {p_item['id']}"
+
         tri = sp["triagemBaseAnterior"]
         assert tri["queixaAnterior"].strip(), f"{sid}: queixaAnterior vazia"
         for list_key in ("medicamentos", "alergias", "condicoesCronicas"):
