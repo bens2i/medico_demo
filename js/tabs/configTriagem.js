@@ -4,6 +4,8 @@
 
   var editingIdx = -1;
   var showAddForm = false;
+  var uploadedPrevJson = null;
+  var uploadedPrevJsonName = "";
 
   function escapeHtml(str) {
     return String(str || "")
@@ -24,13 +26,25 @@
   }
 
   function buildDirectLink(sp, spState, modo, clinicConfig, selectedPatient) {
-    var payload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, modo, clinicConfig, selectedPatient);
+    var payload;
+    if (modo === "retorno" && uploadedPrevJson) {
+      payload = global.LinkCodec.buildReturnPayloadFromTriageJson(uploadedPrevJson, sp, spState, clinicConfig);
+    } else {
+      payload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, modo, clinicConfig, selectedPatient);
+    }
     return global.LinkCodec.buildPatientLink(getPatientPageUrl(), payload);
   }
 
   function buildReceptionMessage(sp, directLink, modo, selectedPatient) {
     var isRetorno = modo === "retorno";
-    var pacNome = (isRetorno && selectedPatient && selectedPatient.nome) ? selectedPatient.nome : "paciente";
+    var pacNome = "paciente";
+    if (isRetorno) {
+      if (uploadedPrevJson && uploadedPrevJson.paciente && uploadedPrevJson.paciente.nome) {
+        pacNome = uploadedPrevJson.paciente.nome;
+      } else if (selectedPatient && selectedPatient.nome) {
+        pacNome = selectedPatient.nome;
+      }
+    }
     return (
       "Olá" + (isRetorno ? (", " + pacNome) : "") + "! Tudo bem? 😊\n" +
       "Aqui é da recepção da *" + sp.clinicaFicticia + "*.\n" +
@@ -39,7 +53,7 @@
         : "Para agilizar sua 1ª consulta de *" + sp.nome + "* com *" + sp.medicoFicticio + "*, preencha sua pré-consulta pelo link abaixo:\n\n") +
       "👉 Clique aqui para preencher o formulário:\n" +
       directLink + "\n\n" +
-      "Ao finalizar, clique em *Enviar Respostas via WhatsApp* (ou por E-mail) para devolver direto para a clínica!"
+      "Ao finalizar, clique em *Finalizar e Enviar Triagem (.json)* para devolver o arquivo direto para a clínica!"
     );
   }
 
@@ -254,10 +268,30 @@
 
     if (modo === "retorno") {
       html +=
-        '<div class="form-group">' +
-          '<div id="patient-return-combobox"></div>' +
+        '<div class="grid-2">' +
+          '<div class="form-group">' +
+            '<div id="patient-return-combobox"></div>' +
+          '</div>' +
+          '<div class="form-group">' +
+            '<label class="form-label" for="retorno-prev-json-upload">Ou subir .json de Consulta Anterior</label>' +
+            '<input type="file" id="retorno-prev-json-upload" class="form-control" accept=".json,application/json">' +
+          '</div>' +
         '</div>';
-      if (selectedPatient) {
+
+      if (uploadedPrevJson) {
+        var upPac = uploadedPrevJson.paciente || {};
+        html +=
+          '<div class="change-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
+            '<div>' +
+              '<span class="badge badge-change" style="margin-bottom:4px;">JSON ANTERIOR CARREGADO</span><br>' +
+              '<strong>' + escapeHtml(upPac.nome || "Paciente") + '</strong>' +
+              (upPac.dataNascimento ? ' (DN: ' + escapeHtml(upPac.dataNascimento) + ')' : '') +
+              ' • Arquivo: <code>' + escapeHtml(uploadedPrevJsonName || "consulta_anterior.json") + '</code><br>' +
+              '<small>Perguntas novas adicionadas no editor acima serão mescladas automaticamente no link de retorno.</small>' +
+            '</div>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="clear-prev-json">Usar paciente da lista</button>' +
+          '</div>';
+      } else if (selectedPatient) {
         html +=
           '<div class="prev-value-box">' +
             '<strong>Paciente selecionado:</strong> ' + escapeHtml(selectedPatient.nome) + ' (' + escapeHtml(pacIdade) + ') • ' +
@@ -298,11 +332,50 @@
             return pItem.nome + " " + pItem.escolaOuOcupacao + " " + pItem.atividades + " " + pItem.dataNascimento;
           },
           onSelect: function (patientId) {
+            uploadedPrevJson = null;
+            uploadedPrevJsonName = "";
             global.AppState.selectPatient(patientId);
             ctx.showToast("Dados do paciente carregados para o link de retorno!");
           }
         });
       }
+    }
+
+    // Bind event — Upload de .json de consulta anterior no modo Retorno
+    var prevJsonInput = container.querySelector("#retorno-prev-json-upload");
+    if (prevJsonInput) {
+      prevJsonInput.addEventListener("change", function () {
+        var file = this.files && this.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            var validIds = global.AppState.getSpecialties().map(function (s) { return s.id; });
+            var parsed = global.LinkCodec.parseAndValidateTriageJson(ev.target.result, validIds);
+            uploadedPrevJson = parsed;
+            uploadedPrevJsonName = file.name;
+            if (parsed.especialidadeId && parsed.especialidadeId !== sp.id) {
+              global.AppState.setActiveSpecialty(parsed.especialidadeId);
+            } else {
+              render(container, ctx);
+            }
+            ctx.showToast("JSON anterior carregado! Link de retorno pronto com perguntas mescladas.");
+          } catch (err) {
+            ctx.showToast("Erro ao ler JSON anterior: " + (err && err.message ? err.message : "arquivo inválido."));
+          }
+        };
+        reader.readAsText(file, "UTF-8");
+      });
+    }
+
+    var clearPrevBtn = container.querySelector('[data-action="clear-prev-json"]');
+    if (clearPrevBtn) {
+      clearPrevBtn.addEventListener("click", function () {
+        uploadedPrevJson = null;
+        uploadedPrevJsonName = "";
+        render(container, ctx);
+        ctx.showToast("Voltando para o paciente selecionado na lista.");
+      });
     }
 
     function refreshGeneratedLinkInPlace() {
