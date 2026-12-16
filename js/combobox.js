@@ -15,6 +15,16 @@
     var items = (options && options.items) || [];
     var onSelect = (options && options.onSelect) || function () {};
     var selectedId = (options && options.selectedId) || (items[0] ? items[0].id : "");
+    var labelText = (options && options.label) || "Especialidade médica";
+    var placeholderText = (options && options.placeholder) || "Buscar especialidade (ex: Cardiologia, Anestesiologia)...";
+    var inputId = (options && options.inputId) || "specialty-search-input";
+    var listboxId = (options && options.listboxId) || "specialty-listbox";
+    var emptyText = (options && options.emptyText) || "Nenhum item encontrado.";
+    var getName = (options && options.getName) || function (item) { return item.nome || ""; };
+    var getSub = (options && options.getSub) || function (item) { return item.medicoFicticio || ""; };
+    var getSearchText = (options && options.getSearchText) || function (item) {
+      return (getName(item) + " " + (item.id || "") + " " + getSub(item));
+    };
 
     var isOpen = false;
     var highlightedIndex = -1;
@@ -22,21 +32,23 @@
 
     containerEl.innerHTML =
       '<div class="combobox" data-open="false">' +
-        '<label class="combobox-label" for="specialty-search-input">Especialidade médica</label>' +
+        '<label class="combobox-label" for="' + inputId + '"></label>' +
         '<div class="combobox-input-group">' +
-          '<input type="text" id="specialty-search-input" class="combobox-input" ' +
+          '<input type="text" id="' + inputId + '" class="combobox-input" ' +
             'role="combobox" aria-autocomplete="list" aria-expanded="false" ' +
-            'aria-controls="specialty-listbox" autocomplete="off" ' +
-            'placeholder="Buscar especialidade (ex: Cardiologia, Anestesiologia)...">' +
-          '<button type="button" class="combobox-toggle" aria-label="Abrir lista de especialidades" tabindex="-1">▾</button>' +
+            'aria-controls="' + listboxId + '" autocomplete="off">' +
+          '<button type="button" class="combobox-toggle" aria-label="Abrir lista" tabindex="-1">▾</button>' +
         '</div>' +
-        '<ul id="specialty-listbox" class="combobox-list" role="listbox" hidden></ul>' +
+        '<ul id="' + listboxId + '" class="combobox-list" role="listbox" hidden></ul>' +
       '</div>';
 
     var rootEl = containerEl.querySelector(".combobox");
-    var inputEl = containerEl.querySelector("#specialty-search-input");
+    var labelEl = containerEl.querySelector(".combobox-label");
+    var inputEl = containerEl.querySelector("#" + inputId);
     var toggleBtn = containerEl.querySelector(".combobox-toggle");
-    var listEl = containerEl.querySelector("#specialty-listbox");
+    var listEl = containerEl.querySelector("#" + listboxId);
+    if (labelEl) labelEl.textContent = labelText;
+    if (inputEl) inputEl.setAttribute("placeholder", placeholderText);
 
     function findById(id) {
       for (var i = 0; i < items.length; i++) {
@@ -48,7 +60,7 @@
     function syncInputWithSelected() {
       var current = findById(selectedId);
       if (current) {
-        inputEl.value = current.nome;
+        inputEl.value = getName(current);
       }
     }
 
@@ -57,33 +69,33 @@
       if (filtered.length === 0) {
         var emptyLi = document.createElement("li");
         emptyLi.className = "combobox-empty";
-        emptyLi.textContent = "Nenhuma especialidade encontrada.";
+        emptyLi.textContent = emptyText;
         listEl.appendChild(emptyLi);
         return;
       }
 
       for (var i = 0; i < filtered.length; i++) {
-        var sp = filtered[i];
+        var item = filtered[i];
         var li = document.createElement("li");
         li.className = "combobox-option";
         li.setAttribute("role", "option");
-        li.setAttribute("data-id", sp.id);
-        li.setAttribute("aria-selected", sp.id === selectedId ? "true" : "false");
-        if (sp.id === selectedId) li.classList.add("is-selected");
+        li.setAttribute("data-id", item.id);
+        li.setAttribute("aria-selected", item.id === selectedId ? "true" : "false");
+        if (item.id === selectedId) li.classList.add("is-selected");
         if (i === highlightedIndex) li.classList.add("is-highlighted");
 
         li.innerHTML =
           '<span class="combobox-option-name"></span>' +
           '<span class="combobox-option-sub"></span>';
-        li.querySelector(".combobox-option-name").textContent = sp.nome;
-        li.querySelector(".combobox-option-sub").textContent = sp.medicoFicticio;
+        li.querySelector(".combobox-option-name").textContent = getName(item);
+        li.querySelector(".combobox-option-sub").textContent = getSub(item);
 
-        (function (specialty) {
+        (function (selectedObj) {
           li.addEventListener("mousedown", function (e) {
             e.preventDefault();
-            selectItem(specialty.id);
+            selectItem(selectedObj.id);
           });
-        })(sp);
+        })(item);
 
         listEl.appendChild(li);
       }
@@ -120,12 +132,8 @@
       if (!q) {
         filtered = items.slice();
       } else {
-        filtered = items.filter(function (sp) {
-          return (
-            normalizeSearch(sp.nome).indexOf(q) !== -1 ||
-            normalizeSearch(sp.id).indexOf(q) !== -1 ||
-            normalizeSearch(sp.medicoFicticio).indexOf(q) !== -1
-          );
+        filtered = items.filter(function (item) {
+          return normalizeSearch(getSearchText(item)).indexOf(q) !== -1;
         });
       }
       highlightedIndex = filtered.length > 0 ? 0 : -1;
@@ -200,6 +208,9 @@
   }
 
   global.SpecialtyCombobox = {
+    mount: mount
+  };
+  global.SearchCombobox = {
     mount: mount
   };
 })(window);

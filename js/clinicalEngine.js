@@ -8,6 +8,35 @@
       .toLowerCase();
   }
 
+  function calculateAgeText(dataNascimentoBR, fallbackIdade) {
+    var m = String(dataNascimentoBR || "").trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!m) return fallbackIdade || "Idade não informada";
+    var dd = parseInt(m[1], 10);
+    var mm = parseInt(m[2], 10) - 1;
+    var yyyy = parseInt(m[3], 10);
+    var birth = new Date(yyyy, mm, dd);
+    if (isNaN(birth.getTime())) return fallbackIdade || "Idade não informada";
+
+    var now = new Date();
+    var years = now.getFullYear() - birth.getFullYear();
+    var months = now.getMonth() - birth.getMonth();
+    if (now.getDate() < birth.getDate()) {
+      months -= 1;
+    }
+    if (months < 0) {
+      years -= 1;
+      months += 12;
+    }
+    if (years < 0) return fallbackIdade || "0 anos";
+    if (years === 0) {
+      return months + (months === 1 ? " mês" : " meses");
+    }
+    if (years < 12 && months > 0) {
+      return years + (years === 1 ? " ano" : " anos") + " e " + months + (months === 1 ? " mês" : " meses");
+    }
+    return years + (years === 1 ? " ano" : " anos");
+  }
+
   function isNoAllergyText(item) {
     var n = normalizeText(item);
     return !n || n === "nenhuma" || n === "nenhuma conhecida" || n === "não" || n === "nao" || n === "sem alergias";
@@ -119,6 +148,30 @@
 
     if (!specialty || !triagemAtual) return result;
     var base = opts.baseAnterior || specialty.triagemBaseAnterior;
+
+    // Dados cadastrais / rotina (Escola/Ocupação, Atividades, Endereço)
+    var cadAnt = (base && base.dadosCadastrais) || {};
+    var cadAtu = (triagemAtual && triagemAtual.dadosCadastrais) || {};
+    var cadFields = [
+      { key: "escolaOuOcupacao", label: "Escola / Ocupação" },
+      { key: "atividades", label: "Atividades que pratica" },
+      { key: "endereco", label: "Endereço" }
+    ];
+    for (var cf = 0; cf < cadFields.length; cf++) {
+      var f = cadFields[cf];
+      var antCad = String(cadAnt[f.key] || "").trim();
+      var atuCad = String(cadAtu[f.key] || "").trim();
+      if (modoTriagem === "retorno" && antCad && atuCad && normalizeText(antCad) !== normalizeText(atuCad)) {
+        result.changedKeys[f.key] = true;
+        result.changesList.push({
+          sourceKey: f.key,
+          campo: f.label,
+          tipo: "alterado",
+          anterior: antCad,
+          atual: atuCad
+        });
+      }
+    }
 
     // Queixa
     var queixaAnt = String(base.queixaAnterior || "").trim();
@@ -244,9 +297,16 @@
   }
 
   function buildProntuarioText(specialty, triagemAtual, modoTriagem, risks, diff) {
+    var cad = (triagemAtual && triagemAtual.dadosCadastrais) || specialty.paciente || {};
+    var pacNome = cad.nome || specialty.paciente.nome;
+    var pacIdade = calculateAgeText(cad.dataNascimento, specialty.paciente.idade);
+
     var lines = [];
     lines.push("RESUMO DE PRÉ-CONSULTA — " + specialty.nome.toUpperCase());
-    lines.push("Paciente: " + specialty.paciente.nome + " (" + specialty.paciente.idade + ")");
+    lines.push("Paciente: " + pacNome + " (" + pacIdade + (cad.dataNascimento ? " • DN " + cad.dataNascimento : "") + ")");
+    if (cad.escolaOuOcupacao) lines.push("Escola / Ocupação: " + cad.escolaOuOcupacao);
+    if (cad.atividades) lines.push("Atividades: " + cad.atividades);
+    if (cad.endereco) lines.push("Endereço: " + cad.endereco);
     lines.push("Tipo de atendimento: " + (modoTriagem === "retorno" ? "Retorno / Remarcação" : "1ª Consulta (Completa)"));
     lines.push("");
 
@@ -292,6 +352,7 @@
   }
 
   global.ClinicalEngine = {
+    calculateAgeText: calculateAgeText,
     evaluateRisks: evaluateRisks,
     computeClinicalDiff: computeClinicalDiff,
     evaluateExamValue: evaluateExamValue,

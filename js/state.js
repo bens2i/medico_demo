@@ -20,7 +20,30 @@
     return list[0] || null;
   }
 
+  function extractCadastroFromPatient(pac) {
+    var src = pac || {};
+    return {
+      id: src.id || "",
+      nome: src.nome || "",
+      sexo: src.sexo || "",
+      dataNascimento: src.dataNascimento || "",
+      endereco: src.endereco || "",
+      escolaOuOcupacao: src.escolaOuOcupacao || "",
+      atividades: src.atividades || "",
+      ultimaConsulta: src.ultimaConsulta || ""
+    };
+  }
+
+  function getDefaultPatient(sp) {
+    if (sp && Array.isArray(sp.pacientes) && sp.pacientes.length > 0) {
+      return sp.pacientes[0];
+    }
+    return sp ? sp.paciente : null;
+  }
+
   function buildInitialSpecialtyState(sp) {
+    var defaultPac = getDefaultPatient(sp);
+    var cadastro = extractCadastroFromPatient(defaultPac);
     var respostas = {};
     var statusPerguntas = {};
     for (var i = 0; i < sp.perguntasEspecificas.length; i++) {
@@ -30,13 +53,18 @@
     }
 
     var defaultKits = sp.kitsPosConsulta.length > 0 ? [sp.kitsPosConsulta[0].id] : [];
+    var baseAnt = deepClone(sp.triagemBaseAnterior);
+    baseAnt.dadosCadastrais = deepClone(cadastro);
 
     return {
       modoTriagem: "retorno",
+      selectedPatientId: cadastro.id || "",
       perguntasConfig: deepClone(sp.perguntasEspecificas),
-      baseAnterior: deepClone(sp.triagemBaseAnterior),
+      customKits: [],
+      baseAnterior: baseAnt,
       triagemImportadaMeta: null,
       triagemAtual: {
+        dadosCadastrais: deepClone(cadastro),
         queixaAtual: sp.triagemBaseAnterior.queixaAnterior,
         medicamentos: deepClone(sp.triagemBaseAnterior.medicamentos),
         alergias: deepClone(sp.triagemBaseAnterior.alergias),
@@ -141,6 +169,18 @@
           }
           if (!merged.baseAnterior) {
             merged.baseAnterior = fresh.bySpecialty[key].baseAnterior;
+          }
+          if (!merged.baseAnterior.dadosCadastrais) {
+            merged.baseAnterior.dadosCadastrais = fresh.bySpecialty[key].baseAnterior.dadosCadastrais;
+          }
+          if (!merged.triagemAtual.dadosCadastrais) {
+            merged.triagemAtual.dadosCadastrais = fresh.bySpecialty[key].triagemAtual.dadosCadastrais;
+          }
+          if (!merged.selectedPatientId) {
+            merged.selectedPatientId = fresh.bySpecialty[key].selectedPatientId;
+          }
+          if (!Array.isArray(merged.customKits)) {
+            merged.customKits = [];
           }
           fresh.bySpecialty[key] = merged;
         }
@@ -326,9 +366,29 @@
 
     var isRetorno = parsedResponse.md === "r";
     spState.modoTriagem = isRetorno ? "retorno" : "primeira";
+
+    var regResp = parsedResponse.p || {};
+    var currentCadastro = deepClone(spState.triagemAtual.dadosCadastrais || extractCadastroFromPatient(getDefaultPatient(sp)));
+    if (regResp.id) currentCadastro.id = regResp.id;
+    if (regResp.n) currentCadastro.nome = regResp.n;
+    if (regResp.sx) currentCadastro.sexo = regResp.sx;
+    if (regResp.dn) currentCadastro.dataNascimento = regResp.dn;
+    if (regResp.end) currentCadastro.endereco = regResp.end;
+    if (regResp.esc) currentCadastro.escolaOuOcupacao = regResp.esc;
+    if (regResp.atv) currentCadastro.atividades = regResp.atv;
+
+    if (regResp.id) {
+      spState.selectedPatientId = regResp.id;
+    }
+
+    spState.triagemAtual.dadosCadastrais = currentCadastro;
+    if (!isRetorno) {
+      spState.baseAnterior.dadosCadastrais = deepClone(currentCadastro);
+    }
+
     spState.triagemImportadaMeta = {
-      pacienteNome: (parsedResponse.p && parsedResponse.p.n) || sp.paciente.nome,
-      pacienteIdade: (parsedResponse.p && parsedResponse.p.i) || sp.paciente.idade,
+      pacienteNome: currentCadastro.nome || sp.paciente.nome,
+      pacienteIdade: regResp.i || sp.paciente.idade,
       modo: isRetorno ? "retorno" : "primeira_consulta",
       dataReferencia: parsedResponse.dt || "",
       origem: sourceLabel || "Resposta colada (WhatsApp / E-mail)"
@@ -400,12 +460,124 @@
     return true;
   }
 
+  function getSelectedPatient(sp, spState) {
+    var spec = sp || getCurrentSpecialty();
+    var st = spState || getCurrentSpecialtyState();
+    if (!spec) return null;
+    var list = Array.isArray(spec.pacientes) ? spec.pacientes : [];
+    var targetId = st && st.selectedPatientId;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === targetId) return list[i];
+    }
+    return list[0] || spec.paciente || null;
+  }
+
+  function selectPatient(patientId) {
+    var sp = getCurrentSpecialty();
+    var spState = getCurrentSpecialtyState();
+    if (!sp || !spState || !Array.isArray(sp.pacientes)) return false;
+
+    var found = null;
+    for (var i = 0; i < sp.pacientes.length; i++) {
+      if (sp.pacientes[i].id === patientId) {
+        found = sp.pacientes[i];
+        break;
+      }
+    }
+    if (!found) return false;
+
+    spState.selectedPatientId = found.id;
+    var cad = extractCadastroFromPatient(found);
+    var respAnt = found.respostasAnteriores || {};
+
+    spState.baseAnterior = {
+      dadosCadastrais: deepClone(cad),
+      queixaAnterior: respAnt.queixaAnterior || "",
+      medicamentos: deepClone(respAnt.medicamentos || []),
+      alergias: deepClone(respAnt.alergias || []),
+      condicoesCronicas: deepClone(respAnt.condicoesCronicas || [])
+    };
+
+    spState.triagemAtual.dadosCadastrais = deepClone(cad);
+    spState.triagemAtual.queixaAtual = respAnt.queixaAnterior || "";
+    spState.triagemAtual.medicamentos = deepClone(respAnt.medicamentos || []);
+    spState.triagemAtual.alergias = deepClone(respAnt.alergias || []);
+    spState.triagemAtual.condicoesCronicas = deepClone(respAnt.condicoesCronicas || []);
+
+    var perguntas = Array.isArray(spState.perguntasConfig) ? spState.perguntasConfig : [];
+    var espMap = respAnt.especificas || {};
+    var newResps = {};
+    var newStatus = {};
+    for (var q = 0; q < perguntas.length; q++) {
+      var pid = perguntas[q].id;
+      var val = espMap[pid] !== undefined ? String(espMap[pid]) : (perguntas[q].respostaAnterior || "");
+      perguntas[q].respostaAnterior = val;
+      newResps[pid] = val;
+      newStatus[pid] = "mantem";
+    }
+    spState.triagemAtual.respostasEspecificas = newResps;
+    spState.triagemAtual.statusPerguntas = newStatus;
+    spState.prontuarioEditado = null;
+    notify();
+    return true;
+  }
+
+  function addCustomKit(titulo, textoOrientacao) {
+    var spState = getCurrentSpecialtyState();
+    if (!spState) return null;
+    if (!Array.isArray(spState.customKits)) spState.customKits = [];
+    var kit = {
+      id: "kit_custom_" + Date.now(),
+      titulo: String(titulo || "").trim(),
+      textoOrientacao: String(textoOrientacao || "").trim(),
+      isCustom: true
+    };
+    spState.customKits.push(kit);
+    if (!Array.isArray(spState.posConsulta.kitsSelecionados)) {
+      spState.posConsulta.kitsSelecionados = [];
+    }
+    spState.posConsulta.kitsSelecionados.push(kit.id);
+    spState.posConsulta.textoEditado = null;
+    notify();
+    return kit;
+  }
+
+  function updateCustomKit(id, titulo, textoOrientacao) {
+    var spState = getCurrentSpecialtyState();
+    if (!spState || !Array.isArray(spState.customKits)) return false;
+    for (var i = 0; i < spState.customKits.length; i++) {
+      if (spState.customKits[i].id === id) {
+        spState.customKits[i].titulo = String(titulo || "").trim();
+        spState.customKits[i].textoOrientacao = String(textoOrientacao || "").trim();
+        spState.posConsulta.textoEditado = null;
+        notify();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function deleteCustomKit(id) {
+    var spState = getCurrentSpecialtyState();
+    if (!spState || !Array.isArray(spState.customKits)) return false;
+    spState.customKits = spState.customKits.filter(function (k) { return k.id !== id; });
+    if (Array.isArray(spState.posConsulta.kitsSelecionados)) {
+      spState.posConsulta.kitsSelecionados = spState.posConsulta.kitsSelecionados.filter(function (kid) {
+        return kid !== id;
+      });
+    }
+    spState.posConsulta.textoEditado = null;
+    notify();
+    return true;
+  }
+
   function prepareReturnFromCurrentConsultation() {
     var sp = getCurrentSpecialty();
     var spState = getCurrentSpecialtyState();
     if (!sp || !spState) return false;
 
     spState.baseAnterior = {
+      dadosCadastrais: deepClone(spState.triagemAtual.dadosCadastrais || extractCadastroFromPatient(getSelectedPatient(sp, spState))),
       queixaAnterior: spState.triagemAtual.queixaAtual || "",
       medicamentos: deepClone(spState.triagemAtual.medicamentos || []),
       alergias: deepClone(spState.triagemAtual.alergias || []),
@@ -445,8 +617,13 @@
     getSpecialtyById: getSpecialtyById,
     getCurrentSpecialty: getCurrentSpecialty,
     getCurrentSpecialtyState: getCurrentSpecialtyState,
+    getSelectedPatient: getSelectedPatient,
+    selectPatient: selectPatient,
     getClinicConfig: getClinicConfig,
     updateClinicConfig: updateClinicConfig,
+    addCustomKit: addCustomKit,
+    updateCustomKit: updateCustomKit,
+    deleteCustomKit: deleteCustomKit,
     setActiveSpecialty: setActiveSpecialty,
     setActiveTab: setActiveTab,
     toggleTheme: toggleTheme,
