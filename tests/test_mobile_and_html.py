@@ -23,7 +23,7 @@ def test_viewport_meta_tag_present():
 def test_patient_view_does_not_expose_clinical_risk_rules():
     html = PACIENTE_HTML.read_text(encoding="utf-8")
     js = PATIENT_APP_JS.read_text(encoding="utf-8")
-    for forbidden in ("orientacaoManejo", "card-risk", "badge-risk-high", "RISCO ALTO"):
+    for forbidden in ("regraRisco", "orientacaoManejo", "card-risk", "badge-risk-high", "RISCO ALTO"):
         assert forbidden not in html, f"Regra clínica '{forbidden}' não deve aparecer em paciente.html"
         assert forbidden not in js, f"Regra clínica '{forbidden}' não deve ser renderizada em patientApp.js"
 

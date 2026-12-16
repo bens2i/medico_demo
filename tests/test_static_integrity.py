@@ -29,7 +29,7 @@ def test_required_project_structure_exists():
         ROOT / "css" / "layout.css",
         ROOT / "css" / "print.css",
         ROOT / "js" / "data" / "specialties.js",
-        ROOT / "js" / "csvCodec.js",
+        ROOT / "js" / "linkCodec.js",
         ROOT / "js" / "state.js",
         ROOT / "js" / "combobox.js",
         ROOT / "js" / "clinicalEngine.js",
@@ -84,3 +84,24 @@ def test_specialties_js_is_valid_strict_json():
         json_payload = json_payload[:-1].strip()
     parsed = json.loads(json_payload)
     assert isinstance(parsed, list), "window.SPECIALTIES_DATA deve ser um array JSON"
+
+
+def test_patient_page_is_stateless_and_separated_from_doctor():
+    html = PACIENTE_HTML.read_text(encoding="utf-8")
+    patient_js = (ROOT / "js" / "patientApp.js").read_text(encoding="utf-8")
+    for storage_api in ("localStorage", "sessionStorage", "document.cookie"):
+        assert storage_api not in html, f"{storage_api} proibido em paciente.html"
+        assert storage_api not in patient_js, f"{storage_api} proibido em js/patientApp.js"
+    assert "linkCodec.js" in html, "paciente.html deve carregar ./js/linkCodec.js"
+    assert "csvCodec.js" not in html, "paciente.html não deve depender de csvCodec.js"
+
+
+def test_tab1_order_editor_before_generate_link():
+    cfg_js = (ROOT / "js" / "tabs" / "configTriagem.js").read_text(encoding="utf-8")
+    pos_contacts = cfg_js.find('id="clinic-whatsapp"')
+    pos_editor = cfg_js.find('data-action="toggle-add-q"')
+    pos_link_card = cfg_js.find("2. Gerar Link de Triagem")
+    assert pos_contacts != -1 and pos_editor != -1 and pos_link_card != -1
+    assert pos_contacts < pos_editor < pos_link_card, (
+        "Ordem obrigatória violada na Aba 1: Contatos + Editor de Perguntas devem vir antes de Gerar Link de Triagem"
+    )
