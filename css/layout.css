@@ -794,6 +794,90 @@ textarea:focus-visible {
   margin-top: 6px;
 }
 
+/* Mirrored Chart & Selectable Rows (Aba 4) */
+.mirror-chart-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mirror-chart-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mirror-summary-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  min-width: 0;
+}
+
+.mirror-summary-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.mirror-summary-val {
+  display: block;
+  font-size: 0.92rem;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.mirror-chart-body {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  padding: 8px 4px;
+}
+
+.mirror-chart-svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.selectable-row {
+  cursor: pointer;
+  min-height: 44px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.exam-table tbody tr.selectable-row td {
+  min-height: 44px;
+}
+
+.selectable-row:hover {
+  background: var(--bg-subtle);
+}
+
+.selectable-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.exam-table tbody tr.selectable-row.is-selected-row,
+.exam-table tbody tr.selectable-row.is-selected-row td {
+  background: var(--primary-soft);
+}
+
+.metric-card.selectable-row.is-selected-row {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
 /* Desktop & Tablet >= 768px */
 @media (min-width: 768px) {
   .app-header {
@@ -853,6 +937,18 @@ textarea:focus-visible {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+  }
+
+  .mirror-chart-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .mirror-chart-summary {
+    flex-shrink: 0;
+    min-width: 300px;
   }
 
   .card-header > .block-actions {
