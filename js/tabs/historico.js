@@ -1,4 +1,4 @@
-/* historico.js — Aba 4: Linha do tempo, Tabela Evolutiva de Exames, Importação Simulada, Edição Médica e Remarcação */
+/* historico.js — Aba 4: Linha do tempo, Tabela Evolutiva de Exames, Gráfico Espelhado (3 modos), Edição Médica e Remarcação */
 (function (global) {
   "use strict";
 
@@ -6,6 +6,8 @@
   var editingExams = false;
   var editingMetricIdx = -1;
   var showAddTimelineForm = false;
+  var selectedIndicatorKey = null;
+  var lastSpecialtyId = null;
 
   function escapeHtml(str) {
     return String(str || "")
@@ -23,47 +25,179 @@
     return dd + "/" + mm + "/" + yyyy;
   }
 
-  function buildPercentileChartSvg(config) {
-    var W = 520;
-    var H = 230;
-    var padL = 46;
-    var padR = 38;
-    var padT = 18;
+  function buildPatientContext(sp, activePatient) {
+    var idadeNum = parseInt(String((activePatient && activePatient.idade) || (sp.paciente && sp.paciente.idade) || ""), 10);
+    var dataNascimento = (activePatient && activePatient.dataNascimento) || (sp.paciente && sp.paciente.dataNascimento) || "";
+    var sexo = (activePatient && activePatient.sexo) || (sp.paciente && sp.paciente.sexo) || "M";
+    return {
+      specialtyId: sp.id,
+      idade: isNaN(idadeNum) ? null : idadeNum,
+      dataNascimento: dataNascimento,
+      sexo: sexo
+    };
+  }
+
+  function buildIndicatorsCatalog(sp, exames, metricas, patientCtx) {
+    var items = [];
+    var PE = global.PercentileEngine;
+
+    for (var m = 0; m < metricas.length; m++) {
+      var met = metricas[m];
+      var mSeries = [];
+      for (var s = 0; s < (met.serie || []).length; s++) {
+        var pt = met.serie[s];
+        var parsedM = PE ? PE.parseNumericValue(pt.valor) : { valid: !isNaN(Number(pt.valor)), primary: Number(pt.valor), secondary: null, isCompound: false };
+        if (parsedM.valid) {
+          mSeries.push({
+            data: pt.data,
+            valor: pt.valor,
+            primary: parsedM.primary,
+            secondary: parsedM.secondary,
+            isCompound: parsedM.isCompound
+          });
+        }
+      }
+      if (mSeries.length > 0) {
+        var mInd = {
+          key: "metric:" + m,
+          source: "metric",
+          index: m,
+          nome: met.nome,
+          unidade: met.unidade || "",
+          refMin: met.refMin,
+          refMax: met.refMax,
+          serie: mSeries
+        };
+        mInd.mode = PE ? PE.classifyChartMode(mInd, patientCtx) : "line_reference";
+        items.push(mInd);
+      }
+    }
+
+    for (var i = 0; i < (exames.biomarcadores || []).length; i++) {
+      var bio = exames.biomarcadores[i];
+      var eSeries = [];
+      for (var c = 0; c < exames.datas.length; c++) {
+        var val = bio.valores[c];
+        var parsedE = PE ? PE.parseNumericValue(val) : { valid: !isNaN(Number(val)), primary: Number(val), secondary: null, isCompound: false };
+        if (parsedE.valid) {
+          eSeries.push({
+            data: exames.datas[c],
+            valor: val,
+            primary: parsedE.primary,
+            secondary: parsedE.secondary,
+            isCompound: parsedE.isCompound
+          });
+        }
+      }
+      if (eSeries.length > 0) {
+        var eInd = {
+          key: "exam:" + bio.id,
+          source: "exam",
+          index: i,
+          id: bio.id,
+          nome: bio.nome,
+          unidade: bio.unidade || "",
+          refMin: bio.refMin,
+          refMax: bio.refMax,
+          serie: eSeries
+        };
+        eInd.mode = PE ? PE.classifyChartMode(eInd, patientCtx) : "line_reference";
+        items.push(eInd);
+      }
+    }
+
+    return items;
+  }
+
+  function resolveSelectedIndicator(catalog, sp) {
+    if (!catalog || catalog.length === 0) return null;
+    if (lastSpecialtyId !== sp.id) {
+      lastSpecialtyId = sp.id;
+      selectedIndicatorKey = null;
+    }
+    if (selectedIndicatorKey) {
+      for (var i = 0; i < catalog.length; i++) {
+        if (catalog[i].key === selectedIndicatorKey) return catalog[i];
+      }
+    }
+    selectedIndicatorKey = catalog[0].key;
+    return catalog[0];
+  }
+
+  function buildWhoPercentileSvg(indicator, patientCtx) {
+    var PE = global.PercentileEngine;
+    var W = 560;
+    var H = 240;
+    var padL = 48;
+    var padR = 40;
+    var padT = 22;
     var padB = 34;
     var plotW = W - padL - padR;
     var plotH = H - padT - padB;
 
-    var ages = config.ages;
-    var minAge = ages[0];
-    var maxAge = ages[ages.length - 1];
-    var minY = config.minY;
-    var maxY = config.maxY;
+    var ageYears = patientCtx.idade;
+    if (ageYears === null && PE && patientCtx.dataNascimento) {
+      var m = PE.calculateAgeMonths(patientCtx.dataNascimento);
+      if (m !== null) ageYears = Math.max(0, Math.round(m / 12));
+    }
+    if (ageYears === null || isNaN(ageYears)) ageYears = 5;
+    if (ageYears >= 19) ageYears = 18;
+
+    var startAge = Math.max(0, Math.floor(ageYears) - 2);
+    var endAge = Math.min(19, startAge + 5);
+    if (endAge - startAge < 4) startAge = Math.max(0, endAge - 4);
+    var ages = [];
+    for (var a = startAge; a <= endAge; a++) ages.push(a);
+
+    var curves = PE && PE.computeWhoCurvePoints
+      ? PE.computeWhoCurvePoints(indicator.nome, patientCtx.sexo || "M", ages)
+      : null;
+
+    if (!curves) {
+      return buildLineReferenceSvg(indicator);
+    }
+
+    var allVals = [].concat(curves.p3, curves.p97);
+    var count = indicator.serie.length;
+    var patientPts = [];
+    for (var j = 0; j < count; j++) {
+      var pt = indicator.serie[j];
+      var agePos = ageYears - (count - 1 - j) * 0.5;
+      if (agePos < ages[0]) agePos = ages[0];
+      if (agePos > ages[ages.length - 1]) agePos = ages[ages.length - 1];
+      patientPts.push({ age: agePos, data: pt.data, valor: pt.primary });
+      allVals.push(pt.primary);
+    }
+
+    var minY = Math.floor(Math.min.apply(null, allVals) * 0.92);
+    var maxY = Math.ceil(Math.max.apply(null, allVals) * 1.08);
+    if (maxY <= minY) maxY = minY + 10;
 
     function xOf(age) {
-      return padL + ((age - minAge) / (maxAge - minAge)) * plotW;
+      return padL + ((age - ages[0]) / (ages[ages.length - 1] - ages[0])) * plotW;
     }
     function yOf(val) {
       return padT + plotH - ((val - minY) / (maxY - minY)) * plotH;
     }
 
-    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;" role="img" aria-label="' + escapeHtml(config.title) + '">';
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="mirror-chart-svg" role="img" aria-label="Curva OMS de ' + escapeHtml(indicator.nome) + '">';
 
-    // Grid horizontal + Y labels
+    // Grid horizontal + eixo Y
     var steps = 4;
     for (var s = 0; s <= steps; s++) {
       var v = minY + ((maxY - minY) * s) / steps;
       var y = yOf(v);
       svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--border-color)" stroke-width="1" />';
-      svg += '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--text-muted)">' + Math.round(v) + '</text>';
+      svg += '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--text-muted)">' + (Math.round(v * 10) / 10) + '</text>';
     }
 
-    // X labels (idades)
-    for (var a = 0; a < ages.length; a++) {
-      var ax = xOf(ages[a]);
-      svg += '<text x="' + ax.toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="10" fill="var(--text-muted)">' + ages[a] + 'a</text>';
+    // Eixo X (idades)
+    for (var ai = 0; ai < ages.length; ai++) {
+      var ax = xOf(ages[ai]);
+      svg += '<text x="' + ax.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="10" fill="var(--text-muted)">' + ages[ai] + 'a</text>';
     }
 
-    // Curvas de Percentis (P3, P15, P50, P85, P97)
+    // Curvas OMS P3, P15, P50, P85, P97
     var curveStyles = [
       { key: "p97", label: "P97", color: "#dc2626", dash: "4,3", width: 1.4 },
       { key: "p85", label: "P85", color: "#d97706", dash: "4,3", width: 1.3 },
@@ -74,7 +208,7 @@
 
     for (var c = 0; c < curveStyles.length; c++) {
       var st = curveStyles[c];
-      var vals = config.curves[st.key];
+      var vals = curves[st.key];
       var pts = [];
       for (var i = 0; i < ages.length; i++) {
         pts.push(xOf(ages[i]).toFixed(1) + "," + yOf(vals[i]).toFixed(1));
@@ -86,144 +220,246 @@
       svg += '<text x="' + (W - padR + 4) + '" y="' + (lastY + 3).toFixed(1) + '" font-size="9.5" font-weight="700" fill="' + st.color + '">' + st.label + '</text>';
     }
 
-    // Trajetória do Paciente
-    if (config.patientPoints && config.patientPoints.length > 0) {
-      var pPts = [];
-      for (var p = 0; p < config.patientPoints.length; p++) {
-        var pt = config.patientPoints[p];
-        var px = xOf(pt.age);
-        var py = yOf(pt.valor);
-        pPts.push(px.toFixed(1) + "," + py.toFixed(1));
-      }
-      svg += '<polyline fill="none" stroke="var(--primary)" stroke-width="2.6" points="' + pPts.join(" ") + '" />';
-      for (var k = 0; k < config.patientPoints.length; k++) {
-        var pk = config.patientPoints[k];
-        var cx = xOf(pk.age);
-        var cy = yOf(pk.valor);
-        svg += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="4.5" fill="var(--primary)" stroke="var(--bg-surface)" stroke-width="1.5">' +
-          '<title>' + escapeHtml(pk.data) + ': ' + escapeHtml(pk.valor) + ' ' + escapeHtml(config.unit) + '</title></circle>';
-        svg += '<text x="' + cx.toFixed(1) + '" y="' + (cy - 8).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text-primary)">' + escapeHtml(pk.valor) + '</text>';
-      }
+    // Trajetória do paciente
+    var pPts = [];
+    for (var p = 0; p < patientPts.length; p++) {
+      pPts.push(xOf(patientPts[p].age).toFixed(1) + "," + yOf(patientPts[p].valor).toFixed(1));
+    }
+    svg += '<polyline fill="none" stroke="var(--primary)" stroke-width="2.8" points="' + pPts.join(" ") + '" />';
+    for (var k = 0; k < patientPts.length; k++) {
+      var pk = patientPts[k];
+      var cx = xOf(pk.age);
+      var cy = yOf(pk.valor);
+      var pctInfo = PE ? PE.computePediatricWhoPercentile(indicator.nome, pk.valor, patientCtx.sexo || "M", pk.age * 12) : null;
+      var ptLabel = (PE ? PE.formatNumberBR(pk.valor) : pk.valor) + (pctInfo ? (" (P" + pctInfo.percentile + ")") : "");
+      svg += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="4.8" fill="var(--primary)" stroke="var(--bg-surface)" stroke-width="1.6">' +
+        '<title>' + escapeHtml(pk.data + ": " + ptLabel) + '</title></circle>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (cy - 9).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text-primary)">' + escapeHtml(ptLabel) + '</text>';
     }
 
     svg += '</svg>';
     return svg;
   }
 
-  function buildGrowthPercentileSection(sp, metricas) {
-    var idadeNum = parseInt(String(sp.paciente.idade || "5"), 10);
-    if (isNaN(idadeNum)) idadeNum = 5;
-    var isPediatric = sp.id === "pediatria" || idadeNum <= 18;
+  function buildLineReferenceSvg(indicator) {
+    var PE = global.PercentileEngine;
+    var W = 560;
+    var H = 230;
+    var padL = 48;
+    var padR = 24;
+    var padT = 24;
+    var padB = 34;
+    var plotW = W - padL - padR;
+    var plotH = H - padT - padB;
 
-    // Localiza séries de Peso e Estatura/Altura se existirem nas métricas atuais
-    var pesoSerie = null;
-    var estaturaSerie = null;
-    for (var i = 0; i < metricas.length; i++) {
-      var nm = String(metricas[i].nome || "").toLowerCase();
-      if (nm.indexOf("peso") !== -1) pesoSerie = metricas[i].serie;
-      if (nm.indexOf("estatura") !== -1 || nm.indexOf("altura") !== -1) estaturaSerie = metricas[i].serie;
+    var serie = indicator.serie || [];
+    var hasRef = typeof indicator.refMin === "number" && typeof indicator.refMax === "number" && !isNaN(indicator.refMin) && !isNaN(indicator.refMax);
+    var hasCompound = false;
+    var allVals = [];
+
+    for (var i = 0; i < serie.length; i++) {
+      allVals.push(serie[i].primary);
+      if (serie[i].isCompound && serie[i].secondary !== null) {
+        hasCompound = true;
+        allVals.push(serie[i].secondary);
+      }
+    }
+    if (hasRef) {
+      allVals.push(indicator.refMin, indicator.refMax);
     }
 
-    // Curvas de referência OMS (2 a 7 anos para Pediatria; faixa de referência etária adulta para demais especialidades)
-    var ages, pesoCurves, estCurves, pesoMinY, pesoMaxY, estMinY, estMaxY;
-    if (isPediatric) {
-      ages = [2, 3, 4, 5, 6, 7];
-      pesoCurves = {
-        p3: [10.0, 11.6, 13.0, 14.5, 16.2, 18.0],
-        p15: [11.0, 12.8, 14.5, 16.2, 18.1, 20.1],
-        p50: [12.2, 14.3, 16.3, 18.3, 20.5, 22.9],
-        p85: [13.7, 16.1, 18.5, 21.0, 23.8, 26.8],
-        p97: [15.1, 17.8, 20.7, 23.8, 27.1, 30.8]
-      };
-      estCurves = {
-        p3: [81, 89, 96, 102, 107, 113],
-        p15: [84, 92, 99, 106, 111, 117],
-        p50: [87, 96, 103, 110, 116, 122],
-        p85: [90, 99, 107, 114, 121, 127],
-        p97: [93, 103, 111, 118, 125, 132]
-      };
-      pesoMinY = 8; pesoMaxY = 32;
-      estMinY = 78; estMaxY = 136;
+    var rawMin = Math.min.apply(null, allVals);
+    var rawMax = Math.max.apply(null, allVals);
+    var span = rawMax - rawMin;
+    if (span <= 0) span = Math.max(Math.abs(rawMax) * 0.2, 10);
+    var minY = rawMin - span * 0.18;
+    var maxY = rawMax + span * 0.18;
+    if (rawMin >= 0 && minY < 0) minY = 0;
+
+    function xOf(idx) {
+      if (serie.length <= 1) return padL + plotW / 2;
+      return padL + (idx / (serie.length - 1)) * plotW;
+    }
+    function yOf(val) {
+      return padT + plotH - ((val - minY) / (maxY - minY)) * plotH;
+    }
+
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="mirror-chart-svg" role="img" aria-label="Evolução de ' + escapeHtml(indicator.nome) + '">';
+
+    // Faixa de referência sombreada
+    if (hasRef) {
+      var refTop = yOf(indicator.refMax);
+      var refBot = yOf(indicator.refMin);
+      svg += '<rect x="' + padL + '" y="' + refTop.toFixed(1) + '" width="' + plotW + '" height="' + Math.max(2, refBot - refTop).toFixed(1) + '" fill="var(--ok-soft)" opacity="0.65" />';
+      svg += '<line x1="' + padL + '" y1="' + refTop.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + refTop.toFixed(1) + '" stroke="var(--ok-color)" stroke-width="1" stroke-dasharray="4,3" />';
+      svg += '<line x1="' + padL + '" y1="' + refBot.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + refBot.toFixed(1) + '" stroke="var(--ok-color)" stroke-width="1" stroke-dasharray="4,3" />';
+    }
+
+    // Grid horizontal + eixo Y
+    var steps = 4;
+    for (var s = 0; s <= steps; s++) {
+      var v = minY + ((maxY - minY) * s) / steps;
+      var y = yOf(v);
+      svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--border-color)" stroke-width="1" />';
+      svg += '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--text-muted)">' + (Math.round(v * 10) / 10) + '</text>';
+    }
+
+    // Eixo X (datas)
+    for (var xi = 0; xi < serie.length; xi++) {
+      svg += '<text x="' + xOf(xi).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="10" fill="var(--text-muted)">' + escapeHtml(serie[xi].data) + '</text>';
+    }
+
+    // Linha secundária (ex: Diastólica em "120/80")
+    if (hasCompound) {
+      var secPts = [];
+      for (var sc = 0; sc < serie.length; sc++) {
+        if (serie[sc].secondary !== null) {
+          secPts.push(xOf(sc).toFixed(1) + "," + yOf(serie[sc].secondary).toFixed(1));
+        }
+      }
+      if (secPts.length > 1) {
+        svg += '<polyline fill="none" stroke="var(--change-accent)" stroke-width="2" stroke-dasharray="5,3" points="' + secPts.join(" ") + '" />';
+      }
+      for (var sk = 0; sk < serie.length; sk++) {
+        if (serie[sk].secondary !== null) {
+          svg += '<circle cx="' + xOf(sk).toFixed(1) + '" cy="' + yOf(serie[sk].secondary).toFixed(1) + '" r="3.8" fill="var(--change-accent)" stroke="var(--bg-surface)" stroke-width="1.4" />';
+        }
+      }
+    }
+
+    // Linha primária do paciente
+    var pts = [];
+    for (var p = 0; p < serie.length; p++) {
+      pts.push(xOf(p).toFixed(1) + "," + yOf(serie[p].primary).toFixed(1));
+    }
+    if (pts.length > 1) {
+      svg += '<polyline fill="none" stroke="var(--primary)" stroke-width="2.6" points="' + pts.join(" ") + '" />';
+    }
+
+    for (var k = 0; k < serie.length; k++) {
+      var pk = serie[k];
+      var cx = xOf(k);
+      var cy = yOf(pk.primary);
+      var fillCol = "var(--primary)";
+      if (hasRef) {
+        if (pk.primary > indicator.refMax) fillCol = "var(--risk-high)";
+        else if (pk.primary < indicator.refMin) fillCol = "var(--risk-mod)";
+        else fillCol = "var(--ok-color)";
+      }
+      var lbl = PE ? PE.formatNumberBR(pk.valor) : String(pk.valor);
+      svg += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="5" fill="' + fillCol + '" stroke="var(--bg-surface)" stroke-width="1.6">' +
+        '<title>' + escapeHtml(pk.data + ": " + lbl + (indicator.unidade ? " " + indicator.unidade : "")) + '</title></circle>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (cy - 9).toFixed(1) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-primary)">' + escapeHtml(lbl) + '</text>';
+    }
+
+    svg += '</svg>';
+    return svg;
+  }
+
+  function buildBarsSvg(indicator) {
+    var PE = global.PercentileEngine;
+    var W = 560;
+    var H = 225;
+    var padL = 44;
+    var padR = 20;
+    var padT = 26;
+    var padB = 34;
+    var plotW = W - padL - padR;
+    var plotH = H - padT - padB;
+
+    var serie = indicator.serie || [];
+    var vals = serie.map(function (pt) { return pt.primary; });
+    var maxVal = Math.max.apply(null, vals.concat([1]));
+    if (String(indicator.unidade || "").indexOf("0-10") !== -1 && maxVal < 10) {
+      maxVal = 10;
     } else {
-      var baseAge = Math.max(20, idadeNum - 2);
-      ages = [baseAge, baseAge + 1, baseAge + 2, baseAge + 3, baseAge + 4];
-      pesoCurves = {
-        p3: [54, 54.5, 55, 55.2, 55.5],
-        p15: [62, 62.4, 62.8, 63, 63.2],
-        p50: [72, 72.5, 73, 73.2, 73.5],
-        p85: [84, 84.5, 85, 85.4, 85.8],
-        p97: [96, 96.5, 97, 97.5, 98]
-      };
-      estCurves = {
-        p3: [156, 156, 156, 155.8, 155.6],
-        p15: [163, 163, 163, 162.8, 162.7],
-        p50: [171, 171, 171, 170.9, 170.8],
-        p85: [179, 179, 179, 178.9, 178.8],
-        p97: [186, 186, 186, 185.9, 185.8]
-      };
-      pesoMinY = 48; pesoMaxY = 104;
-      estMinY = 150; estMaxY = 192;
+      maxVal = Math.ceil(maxVal * 1.15);
     }
 
-    function mapPatientPoints(serie, fallbackVal) {
-      if (!serie || serie.length === 0) {
-        return [{ age: idadeNum, data: sp.paciente.ultimaConsulta, valor: fallbackVal }];
-      }
-      var pts = [];
-      var count = serie.length;
-      for (var j = 0; j < count; j++) {
-        var num = Number(serie[j].valor);
-        if (isNaN(num)) continue;
-        // Distribui pontos recentes até a idade atual
-        var agePos = idadeNum - (count - 1 - j) * 0.5;
-        if (agePos < ages[0]) agePos = ages[0];
-        if (agePos > ages[ages.length - 1]) agePos = ages[ages.length - 1];
-        pts.push({ age: agePos, data: serie[j].data, valor: num });
-      }
-      return pts;
+    function yOf(val) {
+      return padT + plotH - (Math.max(0, val) / maxVal) * plotH;
     }
 
-    var pesoPts = mapPatientPoints(pesoSerie, isPediatric ? 18.5 : 73);
-    var estPts = mapPatientPoints(estaturaSerie, isPediatric ? 110 : 171);
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="mirror-chart-svg" role="img" aria-label="Barras de evolução de ' + escapeHtml(indicator.nome) + '">';
 
-    var pesoSvg = buildPercentileChartSvg({
-      title: "Percentis de Peso por Idade",
-      unit: "kg",
-      ages: ages,
-      minY: pesoMinY,
-      maxY: pesoMaxY,
-      curves: pesoCurves,
-      patientPoints: pesoPts
-    });
+    var steps = 4;
+    for (var s = 0; s <= steps; s++) {
+      var v = (maxVal * s) / steps;
+      var y = yOf(v);
+      svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--border-color)" stroke-width="1" />';
+      svg += '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--text-muted)">' + Math.round(v * 10) / 10 + '</text>';
+    }
 
-    var estSvg = buildPercentileChartSvg({
-      title: "Percentis de Estatura por Idade",
-      unit: "cm",
-      ages: ages,
-      minY: estMinY,
-      maxY: estMaxY,
-      curves: estCurves,
-      patientPoints: estPts
-    });
+    var slotW = plotW / Math.max(serie.length, 1);
+    var barW = Math.min(56, Math.max(22, slotW * 0.48));
+    var baseY = padT + plotH;
+
+    for (var i = 0; i < serie.length; i++) {
+      var pt = serie[i];
+      var centerX = padL + slotW * i + slotW / 2;
+      var topY = yOf(pt.primary);
+      var barH = Math.max(3, baseY - topY);
+      var isLast = i === serie.length - 1;
+      var fill = isLast ? "var(--primary)" : "var(--change-accent)";
+      var lbl = PE ? PE.formatNumberBR(pt.valor) : String(pt.valor);
+      svg += '<rect x="' + (centerX - barW / 2).toFixed(1) + '" y="' + topY.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + barH.toFixed(1) + '" rx="5" fill="' + fill + '" opacity="' + (isLast ? "1" : "0.72") + '">' +
+        '<title>' + escapeHtml(pt.data + ": " + lbl + (indicator.unidade ? " " + indicator.unidade : "")) + '</title></rect>';
+      svg += '<text x="' + centerX.toFixed(1) + '" y="' + (topY - 7).toFixed(1) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-primary)">' + escapeHtml(lbl) + '</text>';
+      svg += '<text x="' + centerX.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="10" fill="var(--text-muted)">' + escapeHtml(pt.data) + '</text>';
+    }
+
+    svg += '</svg>';
+    return svg;
+  }
+
+  function buildMirroredChartCard(selected, patientCtx) {
+    if (!selected) return "";
+    var PE = global.PercentileEngine;
+    var delta = PE ? PE.computeDeltaSummary(selected.serie, selected.unidade) : { anteriorText: "—", atualText: "—", deltaText: "—" };
+    var modeBadge = "Linha + Faixa de Referência";
+    var chartSvg = "";
+    var footerNote = "";
+
+    if (selected.mode === "who_percentile") {
+      modeBadge = "Curva OMS (P3–P97)";
+      chartSvg = buildWhoPercentileSvg(selected, patientCtx);
+      footerNote = "Curvas referenciais OMS (LMS por sexo e idade) aplicáveis à antropometria pediátrica (< 19 anos).";
+    } else if (selected.mode === "bars") {
+      modeBadge = "Barras de Evolução";
+      chartSvg = buildBarsSvg(selected);
+      footerNote = "Barras proporcionais para acompanhamento de frequência, episódios ou escalas clínicas.";
+    } else {
+      var hasRef = typeof selected.refMin === "number" && typeof selected.refMax === "number";
+      modeBadge = hasRef ? "Linha + Faixa de Referência" : "Linha de Evolução";
+      chartSvg = buildLineReferenceSvg(selected);
+      footerNote = hasRef
+        ? ("Faixa de referência destacada em verde: " + selected.refMin + " – " + selected.refMax + " " + selected.unidade + ".")
+        : "Evolução longitudinal do indicador selecionado.";
+    }
 
     return (
-      '<div class="card stack">' +
-        '<div class="card-header">' +
-          '<div>' +
-            '<h2 class="card-title">Gráficos de Percentis por Idade — Peso e Estatura</h2>' +
-            '<p class="card-subtitle">Curvas de referência populacional (P3, P15, P50, P85, P97) com evolução do paciente em azul.</p>' +
+      '<div class="card stack mirror-chart-card" id="mirror-chart-card" data-chart-mode="' + escapeHtml(selected.mode) + '" data-selected-key="' + escapeHtml(selected.key) + '">' +
+        '<div class="mirror-chart-header">' +
+          '<div class="mirror-chart-title-group">' +
+            '<div class="badges-row" style="margin-bottom:4px;">' +
+              '<span class="badge badge-change">' + escapeHtml(modeBadge) + '</span>' +
+              '<span class="badge badge-neutral">' + (selected.source === "exam" ? "Exame Laboratorial" : "Métrica Clínica") + '</span>' +
+            '</div>' +
+            '<h2 class="card-title">' + escapeHtml(selected.nome) + (selected.unidade ? ' (' + escapeHtml(selected.unidade) + ')' : '') + '</h2>' +
+          '</div>' +
+          '<div class="mirror-chart-summary" aria-label="Resumo da variação do indicador">' +
+            '<div class="mirror-summary-item">' +
+              '<span class="mirror-summary-label">Anterior → Atual</span>' +
+              '<strong class="mirror-summary-val">' + escapeHtml(delta.anteriorText) + ' → ' + escapeHtml(delta.atualText) + '</strong>' +
+            '</div>' +
+            '<div class="mirror-summary-item">' +
+              '<span class="mirror-summary-label">Variação</span>' +
+              '<strong class="mirror-summary-val">' + escapeHtml(delta.deltaText) + '</strong>' +
+            '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="grid-2">' +
-          '<div class="metric-card">' +
-            '<strong style="display:block;margin-bottom:6px;">Peso por Idade (kg)</strong>' +
-            pesoSvg +
-          '</div>' +
-          '<div class="metric-card">' +
-            '<strong style="display:block;margin-bottom:6px;">Estatura por Idade (cm)</strong>' +
-            estSvg +
-          '</div>' +
-        '</div>' +
+        '<div class="mirror-chart-body">' + chartSvg + '</div>' +
+        '<p class="percentile-legend" style="margin:0;">' + escapeHtml(footerNote) + ' Clique ou toque em qualquer linha das tabelas abaixo para espelhar outro indicador.</p>' +
       '</div>'
     );
   }
@@ -237,8 +473,16 @@
     var activePatient = (spState.triagemAtual && spState.triagemAtual.dadosCadastrais) ||
       global.AppState.getSelectedPatient(sp, spState) ||
       sp.paciente || {};
+    var patientCtx = buildPatientContext(sp, activePatient);
+    var PE = global.PercentileEngine;
+
+    var catalog = buildIndicatorsCatalog(sp, exames, metricas, patientCtx);
+    var selectedIndicator = resolveSelectedIndicator(catalog, sp);
 
     var html = '<div class="stack">';
+
+    // 0. Gráfico Espelhado Dinâmico (3 Modos)
+    html += buildMirroredChartCard(selectedIndicator, patientCtx);
 
     // 1. Tabela Evolutiva de Exames + Botões Editar / Importar Laudo Simulado
     html +=
@@ -246,7 +490,7 @@
         '<div class="card-header">' +
           '<div>' +
             '<h2 class="card-title">Tabela Evolutiva de Resultados de Exames</h2>' +
-            '<p class="card-subtitle">Comparativo automático frente às faixas de referência e variação em relação ao exame anterior.</p>' +
+            '<p class="card-subtitle">Selecione uma linha para atualizar o gráfico acima. Comparativo automático frente às faixas de referência e variação anterior.</p>' +
           '</div>' +
           '<div class="block-actions" style="margin-top:0;">' +
             '<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-edit-exams">' +
@@ -296,7 +540,7 @@
         '</div>';
     }
 
-    // Tabela Responsiva
+    // Tabela Responsiva de Exames (sem percentil Pxx — apenas valor + unidade + status + variação)
     html += '<div class="table-responsive"><table class="exam-table"><thead><tr>' +
       '<th>Biomarcador (Ref.)</th>';
     for (var d = 0; d < exames.datas.length; d++) {
@@ -306,8 +550,11 @@
 
     for (var i = 0; i < exames.biomarcadores.length; i++) {
       var bio = exames.biomarcadores[i];
+      var examKey = "exam:" + bio.id;
+      var isSelectedExam = selectedIndicator && selectedIndicator.key === examKey;
       html +=
-        '<tr>' +
+        '<tr class="selectable-row' + (isSelectedExam ? ' is-selected-row' : '') + '" ' +
+          'data-select-indicator="' + escapeHtml(examKey) + '" tabindex="0" role="button" aria-pressed="' + (isSelectedExam ? 'true' : 'false') + '">' +
           '<td><strong>' + escapeHtml(bio.nome) + '</strong><br>' +
             '<small style="color:var(--text-muted);">' + bio.refMin + ' – ' + bio.refMax + ' ' + escapeHtml(bio.unidade) + '</small>' +
           '</td>';
@@ -324,15 +571,10 @@
           var prevVal = c > 0 ? bio.valores[c - 1] : undefined;
           var ev = global.ClinicalEngine.evaluateExamValue(val, bio.refMin, bio.refMax, prevVal);
           var badgeClass = ev.status === "alto" ? "badge-risk-high" : (ev.status === "baixo" ? "badge-risk-mod" : "badge-ok");
-          var pctObj = global.PercentileEngine
-            ? global.PercentileEngine.computeReferenceRangePercentile(val, bio.refMin, bio.refMax)
-            : null;
-          var formattedCell = global.PercentileEngine
-            ? global.PercentileEngine.formatValueWithPercentile(val, bio.unidade, pctObj ? pctObj.percentile : null)
-            : (String(val) + " " + bio.unidade);
+          var valFormatted = (PE ? PE.formatNumberBR(val) : String(val)) + (bio.unidade ? (" " + bio.unidade) : "");
           html +=
             '<td>' +
-              '<span class="exam-cell-val">' + escapeHtml(formattedCell) + '</span> ' +
+              '<span class="exam-cell-val">' + escapeHtml(valFormatted) + '</span> ' +
               '<span class="badge ' + badgeClass + '">' + ev.statusLabel + '</span>' +
               (ev.trend ? '<span class="exam-trend" title="Variação em relação ao exame anterior">' + ev.trend + '</span>' : '') +
             '</td>';
@@ -342,11 +584,6 @@
     }
 
     html += '</tbody></table></div>';
-    html +=
-      '<p class="percentile-legend">' +
-        'Percentis estimados deterministicamente (P1–P99): distribuição normal acumulada (CDF) pela faixa de referência laboratorial ' +
-        'e curvas referenciais OMS (LMS por sexo e idade) para antropometria pediátrica (&lt; 19 anos).' +
-      '</p>';
 
     if (editingExams) {
       html +=
@@ -364,44 +601,54 @@
 
     html += '</div>';
 
-    // 2. Indicadores de Evolução Clínica (Editáveis pelo Médico — ex: Peso, Altura, PA)
+    // 2. Indicadores de Evolução Clínica (Tabela/Cards clicáveis + Editáveis pelo Médico)
+    var anyWhoMetricShown = false;
     html +=
       '<div class="card stack">' +
         '<div class="card-header">' +
           '<div>' +
             '<h2 class="card-title">Indicadores de Evolução Clínica</h2>' +
-            '<p class="card-subtitle">Acompanhamento longitudinal preenchido e atualizado pelo médico em consulta (ex: peso, estatura, PA, escores).</p>' +
+            '<p class="card-subtitle">Selecione um indicador para visualizar no gráfico acima ou registre novas medições em consulta.</p>' +
           '</div>' +
         '</div>' +
         '<div class="grid-2">';
 
     for (var m = 0; m < metricas.length; m++) {
       var met = metricas[m];
+      var metricKey = "metric:" + m;
+      var isSelectedMetric = selectedIndicator && selectedIndicator.key === metricKey;
       var isEditingThis = editingMetricIdx === m;
+      var showWhoPct = PE ? PE.shouldShowWhoPercentile(met.nome, patientCtx) : false;
+      if (showWhoPct) anyWhoMetricShown = true;
+      var mDelta = PE ? PE.computeDeltaSummary(met.serie, met.unidade) : null;
+
       html +=
-        '<div class="metric-card stack">' +
+        '<div class="metric-card stack selectable-row' + (isSelectedMetric ? ' is-selected-row' : '') + '" ' +
+          'data-select-indicator="' + escapeHtml(metricKey) + '" tabindex="0" role="button" aria-pressed="' + (isSelectedMetric ? 'true' : 'false') + '">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-            '<strong>' + escapeHtml(met.nome) + ' (' + escapeHtml(met.unidade) + ')</strong>' +
+            '<div>' +
+              '<strong>' + escapeHtml(met.nome) + ' (' + escapeHtml(met.unidade) + ')</strong>' +
+              (mDelta && mDelta.hasData ? '<div style="font-size:0.78rem;color:var(--text-muted);">' + escapeHtml(mDelta.anteriorText + ' → ' + mDelta.atualText + ' (' + mDelta.deltaText + ')') + '</div>' : '') +
+            '</div>' +
             '<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-edit-metric" data-metric-idx="' + m + '">' +
               (isEditingThis ? 'Fechar' : '+ Atualizar / Editar') +
             '</button>' +
           '</div>' +
           '<div class="metric-series">';
 
-      var seriesVals = met.serie.map(function (itemPt) { return itemPt.valor; });
       for (var s = 0; s < met.serie.length; s++) {
         var pt = met.serie[s];
-        var mPct = global.PercentileEngine
-          ? global.PercentileEngine.computeClinicalMetricPercentile(met.nome, pt.valor, {
-              sexo: activePatient.sexo || "M",
-              dataNascimento: activePatient.dataNascimento || "",
-              refDate: pt.data,
-              seriesValues: seriesVals
-            })
-          : null;
-        var mFormatted = global.PercentileEngine
-          ? global.PercentileEngine.formatValueWithPercentile(pt.valor, met.unidade, mPct ? mPct.percentile : null)
-          : (String(pt.valor) + " " + met.unidade);
+        var mFormatted;
+        if (showWhoPct && PE) {
+          var mPct = PE.computeClinicalMetricPercentile(met.nome, pt.valor, {
+            sexo: patientCtx.sexo || "M",
+            dataNascimento: patientCtx.dataNascimento || "",
+            refDate: pt.data
+          });
+          mFormatted = PE.formatValueWithPercentile(pt.valor, met.unidade, mPct ? mPct.percentile : null);
+        } else {
+          mFormatted = (PE ? PE.formatNumberBR(pt.valor) : String(pt.valor)) + (met.unidade ? (" " + met.unidade) : "");
+        }
         html +=
           '<div class="metric-point">' +
             '<div style="font-size:0.75rem;color:var(--text-muted);">' + escapeHtml(pt.data) + '</div>' +
@@ -416,7 +663,7 @@
             '<div style="font-size:0.84rem;font-weight:600;">Adicionar nova medição (' + escapeHtml(met.unidade) + '):</div>' +
             '<div class="grid-2">' +
               '<input type="text" class="form-control" id="new-metric-date-' + m + '" value="' + getTodayBR() + '" placeholder="DD/MM/AAAA" aria-label="Data da medição">' +
-              '<input type="text" class="form-control" id="new-metric-val-' + m + '" placeholder="Novo valor (ex: 72.5)" aria-label="Valor da medição">' +
+              '<input type="text" class="form-control" id="new-metric-val-' + m + '" placeholder="Novo valor (ex: 72.5 ou 120/80)" aria-label="Valor da medição">' +
             '</div>' +
             '<div class="block-actions" style="margin-top:0;">' +
               '<button type="button" class="btn btn-primary btn-sm" data-action="add-metric-point" data-metric-idx="' + m + '">Salvar Nova Medição</button>' +
@@ -425,10 +672,16 @@
       }
       html += '</div>';
     }
-    html += '</div></div>';
+    html += '</div>';
 
-    // 2.5. Gráficos de Percentis por Idade (Peso e Estatura)
-    html += buildGrowthPercentileSection(sp, metricas);
+    if (anyWhoMetricShown) {
+      html +=
+        '<p class="percentile-legend">' +
+          'Percentis OMS (P1–P99) calculados deterministicamente via curvas LMS por sexo e idade — exibidos exclusivamente para antropometria em Pediatria ou pacientes &lt; 19 anos.' +
+        '</p>';
+    }
+
+    html += '</div>';
 
     // 3. Linha do Tempo + Novo Registro + Fluxo de Remarcação
     html +=
@@ -494,6 +747,31 @@
 
     html += '</div>';
     container.innerHTML = html;
+
+    // Bind events — Seleção de Indicador (Tabela Exames e Métricas -> Gráfico)
+    var selectableRows = container.querySelectorAll("[data-select-indicator]");
+    for (var sr = 0; sr < selectableRows.length; sr++) {
+      (function (el) {
+        function activateSelection(evt) {
+          if (evt && evt.target && evt.target.closest && evt.target.closest("button, input, select, textarea, a")) {
+            return;
+          }
+          var key = el.getAttribute("data-select-indicator");
+          if (key && key !== selectedIndicatorKey) {
+            selectedIndicatorKey = key;
+            render(container, ctx);
+          }
+        }
+        el.addEventListener("click", activateSelection);
+        el.addEventListener("keydown", function (evt) {
+          if (evt.key === "Enter" || evt.key === " ") {
+            if (evt.target && evt.target.closest && evt.target.closest("button, input, select, textarea")) return;
+            evt.preventDefault();
+            activateSelection(evt);
+          }
+        });
+      })(selectableRows[sr]);
+    }
 
     // Bind events — Editar Exames
     var editExamsBtn = container.querySelector('[data-action="toggle-edit-exams"]');
@@ -575,14 +853,15 @@
             destaques: ["Tabela evolutiva atualizada", "Conferência humana concluída"]
           });
         });
-        ctx.showToast("Novo exame adicionado à tabela evolutiva e registrado no histórico!");
+        ctx.showToast("Novo exame adicionado à tabela evolutiva e gráfico atualizado!");
       });
     }
 
     // Bind events — Métricas (Peso, Altura, PA, etc.)
     var metricBtns = container.querySelectorAll('[data-action="toggle-edit-metric"]');
     for (var mb = 0; mb < metricBtns.length; mb++) {
-      metricBtns[mb].addEventListener("click", function () {
+      metricBtns[mb].addEventListener("click", function (evt) {
+        evt.stopPropagation();
         var idx = Number(this.getAttribute("data-metric-idx"));
         editingMetricIdx = editingMetricIdx === idx ? -1 : idx;
         render(container, ctx);
@@ -591,7 +870,8 @@
 
     var addMetricBtns = container.querySelectorAll('[data-action="add-metric-point"]');
     for (var am = 0; am < addMetricBtns.length; am++) {
-      addMetricBtns[am].addEventListener("click", function () {
+      addMetricBtns[am].addEventListener("click", function (evt) {
+        evt.stopPropagation();
         var idx = Number(this.getAttribute("data-metric-idx"));
         var dateEl = container.querySelector("#new-metric-date-" + idx);
         var valEl = container.querySelector("#new-metric-val-" + idx);
@@ -602,6 +882,7 @@
           return;
         }
         editingMetricIdx = -1;
+        selectedIndicatorKey = "metric:" + idx;
         global.AppState.updateCurrentSpecialtyState(function (s, spec) {
           if (!s.metricas) {
             s.metricas = JSON.parse(JSON.stringify(spec.metricasHistorico || []));
@@ -610,7 +891,7 @@
             s.metricas[idx].serie.push({ data: newDate || getTodayBR(), valor: newVal });
           }
         });
-        ctx.showToast("Nova medição registrada com sucesso!");
+        ctx.showToast("Nova medição registrada e gráfico atualizado!");
       });
     }
 
