@@ -1,8 +1,7 @@
-/* configTriagem.js — Aba 1 (Médico): Editor de Perguntas + Geração de CSV Novo/Retorno + WhatsApp da Recepção */
+/* configTriagem.js — Aba 1 (Médico): 1º Contatos + Editor de Perguntas -> 2º Gerar Link Direto de Triagem */
 (function (global) {
   "use strict";
 
-  var PREVIEW_STORAGE_KEY = "jornada_paciente_preview_csv";
   var editingIdx = -1;
   var showAddForm = false;
 
@@ -16,7 +15,7 @@
 
   function getPatientPageUrl() {
     try {
-      var href = global.location.href;
+      var href = global.location.href.split("#")[0].split("?")[0];
       var base = href.substring(0, href.lastIndexOf("/") + 1);
       return base + "paciente.html";
     } catch (e) {
@@ -24,16 +23,21 @@
     }
   }
 
-  function buildReceptionMessage(sp) {
-    var link = getPatientPageUrl();
+  function buildDirectLink(sp, spState, modo, clinicConfig) {
+    var payload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, modo, clinicConfig);
+    return global.LinkCodec.buildPatientLink(getPatientPageUrl(), payload);
+  }
+
+  function buildReceptionMessage(sp, directLink, modo) {
+    var isRetorno = modo === "retorno";
     return (
       "Olá, " + sp.paciente.nome + "! Tudo bem? 😊\n" +
       "Aqui é da recepção da *" + sp.clinicaFicticia + "*.\n" +
-      "Para agilizar sua consulta de *" + sp.nome + "* com *" + sp.medicoFicticio + "*, estamos enviando em anexo o arquivo da sua pré-consulta (formato .csv).\n\n" +
-      "1️⃣ Salve o arquivo .csv anexo no seu celular ou computador.\n" +
-      "2️⃣ Abra o link abaixo e carregue o arquivo:\n" +
-      "🔗 " + link + "\n" +
-      "3️⃣ Ao finalizar, clique em *Enviar / Baixar CSV Preenchido* e devolva o arquivo por aqui mesmo!"
+      (isRetorno
+        ? "Para agilizar seu retorno de *" + sp.nome + "* com *" + sp.medicoFicticio + "*, preparamos o link abaixo com seus dados anteriores. Basta confirmar o que continua igual ou alterar apenas o que mudou (leva menos de 1 minuto):\n\n"
+        : "Para agilizar sua 1ª consulta de *" + sp.nome + "* com *" + sp.medicoFicticio + "*, preencha sua pré-consulta pelo link abaixo:\n\n") +
+      "🔗 " + directLink + "\n\n" +
+      "Ao finalizar, clique em *Enviar Respostas via WhatsApp* (ou por E-mail) para devolver direto para a clínica!"
     );
   }
 
@@ -132,45 +136,40 @@
   function render(container, ctx) {
     var sp = ctx.specialty;
     var spState = ctx.specialtyState;
+    var clinicConfig = global.AppState.getClinicConfig();
     var perguntas = Array.isArray(spState.perguntasConfig) ? spState.perguntasConfig : sp.perguntasEspecificas;
-    var waMsg = buildReceptionMessage(sp);
+    var modo = spState.modoTriagem === "primeira" ? "primeira" : "retorno";
+
+    var directLink = buildDirectLink(sp, spState, modo, clinicConfig);
+    var waMsg = buildReceptionMessage(sp, directLink, modo);
 
     var html = '<div class="stack">';
 
-    // 1. Card de Geração de CSV + Envio para o Paciente
+    // =========================================================================
+    // BLOCO 1 (TOPO) — Destino da Clínica + Editor de Perguntas da Especialidade
+    // =========================================================================
     html +=
       '<div class="card stack">' +
         '<div class="card-header">' +
           '<div>' +
-            '<h2 class="card-title">Gerar CSV de Triagem e Enviar ao Paciente</h2>' +
-            '<p class="card-subtitle">' +
-              'Paciente: <strong>' + escapeHtml(sp.paciente.nome) + '</strong> (' + escapeHtml(sp.paciente.idade) + ') • ' +
-              'O arquivo .csv leva as perguntas configuradas abaixo (sem exibir regras de risco ao paciente).' +
-            '</p>' +
+            '<h2 class="card-title">1. Destino das Respostas da Clínica &amp; Editor de Perguntas</h2>' +
+            '<p class="card-subtitle">Configure o WhatsApp e o E-mail que receberão as respostas do paciente e personalize as perguntas de <strong>' + escapeHtml(sp.nome) + '</strong>. Tudo fica salvo apenas neste navegador.</p>' +
           '</div>' +
         '</div>' +
-        '<div class="block-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="export-csv-novo">Gerar Novo CSV (1ª Consulta)</button>' +
-          '<button type="button" class="btn btn-change" data-action="export-csv-retorno">Gerar CSV de Retorno (Atualização)</button>' +
-          '<button type="button" class="btn btn-secondary" data-action="preview-patient-retorno">Simular Visão do Paciente (Retorno) ↗</button>' +
-          '<button type="button" class="btn btn-secondary" data-action="preview-patient-novo">Simular Visão do Paciente (1ª Consulta) ↗</button>' +
-        '</div>' +
-        '<div class="form-group" style="margin-top:8px;">' +
-          '<label class="form-label" for="reception-wa-text">Mensagem pronta para a recepção (WhatsApp)</label>' +
-          '<textarea id="reception-wa-text" class="form-textarea preview-box" rows="6" readonly>' + escapeHtml(waMsg) + '</textarea>' +
-          '<div class="block-actions">' +
-            '<button type="button" class="btn btn-secondary btn-sm" data-action="copy-reception-wa">Copiar Mensagem WhatsApp</button>' +
+        '<div class="grid-2">' +
+          '<div class="form-group">' +
+            '<label class="form-label" for="clinic-whatsapp">WhatsApp da Clínica (DDI + DDD + Número)</label>' +
+            '<input type="tel" id="clinic-whatsapp" class="form-control" value="' + escapeHtml(clinicConfig.whatsapp) + '" placeholder="Ex: 5511999999999">' +
+          '</div>' +
+          '<div class="form-group">' +
+            '<label class="form-label" for="clinic-email">E-mail da Clínica</label>' +
+            '<input type="email" id="clinic-email" class="form-control" value="' + escapeHtml(clinicConfig.email) + '" placeholder="Ex: recepcao@clinica.com.br">' +
           '</div>' +
         '</div>' +
-      '</div>';
-
-    // 2. Editor de Perguntas da Especialidade
-    html +=
-      '<div class="card stack">' +
-        '<div class="card-header">' +
+        '<div class="card-header" style="margin-top:6px;margin-bottom:0;padding-top:12px;border-top:1px solid var(--border-color);">' +
           '<div>' +
-            '<h2 class="card-title">Editor de Perguntas — ' + escapeHtml(sp.nome) + '</h2>' +
-            '<p class="card-subtitle">Adicione, edite, reordene ou remova perguntas específicas. Alterações ficam salvas automaticamente neste navegador.</p>' +
+            '<h3 class="card-title">Perguntas Específicas — ' + escapeHtml(sp.nome) + '</h3>' +
+            '<p class="card-subtitle">Adicione, edite, reordene ou remova perguntas. Gatilhos de risco ficam apenas no seu painel e nunca são expostos no link do paciente.</p>' +
           '</div>' +
           '<div class="block-actions" style="margin-top:0;">' +
             '<button type="button" class="btn btn-primary btn-sm" data-action="toggle-add-q">' +
@@ -222,46 +221,104 @@
     }
     html += '</div></div>';
 
+    // =========================================================================
+    // BLOCO 2 (BASE) — Gerar Link de Triagem (1ª Consulta vs Retorno)
+    // =========================================================================
+    html +=
+      '<div class="card stack">' +
+        '<div class="card-header">' +
+          '<div>' +
+            '<h2 class="card-title">2. Gerar Link de Triagem</h2>' +
+            '<p class="card-subtitle">' +
+              'Paciente: <strong>' + escapeHtml(sp.paciente.nome) + '</strong> (' + escapeHtml(sp.paciente.idade) + ') • ' +
+              'Escolha o tipo de atendimento abaixo para gerar o link direto pronto para envio.' +
+            '</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="segmented-control" role="group" aria-label="Tipo de envio da triagem">' +
+          '<button type="button" class="btn ' + (modo === "primeira" ? 'btn-primary' : 'btn-secondary') + '" data-action="set-modo" data-modo="primeira">' +
+            '1ª Consulta (Em branco)' +
+          '</button>' +
+          '<button type="button" class="btn ' + (modo === "retorno" ? 'btn-primary' : 'btn-secondary') + '" data-action="set-modo" data-modo="retorno">' +
+            'Retorno / Remarcação (Com respostas anteriores)' +
+          '</button>' +
+        '</div>' +
+        '<div class="form-group">' +
+          '<label class="form-label" for="direct-triage-link">Link Direto da Triagem</label>' +
+          '<input type="text" id="direct-triage-link" class="form-control preview-box" value="' + escapeHtml(directLink) + '" readonly>' +
+        '</div>' +
+        '<div class="block-actions">' +
+          '<button type="button" class="btn btn-primary" data-action="copy-direct-link">Copiar Link Direto</button>' +
+          '<button type="button" class="btn btn-secondary" data-action="copy-reception-wa">Copiar Mensagem WhatsApp</button>' +
+          '<button type="button" class="btn btn-change" data-action="open-patient-page">Abrir Página do Paciente (Testar) ↗</button>' +
+        '</div>' +
+        '<div class="form-group" style="margin-top:4px;">' +
+          '<label class="form-label" for="reception-wa-text">Mensagem pronta para WhatsApp da recepção</label>' +
+          '<textarea id="reception-wa-text" class="form-textarea preview-box" rows="6" readonly>' + escapeHtml(waMsg) + '</textarea>' +
+        '</div>' +
+      '</div>';
+
     html += '</div>';
     container.innerHTML = html;
 
-    // Bind events — Exportar CSVs
-    function handleExport(modoCsv) {
-      var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, spState, modoCsv);
-      var csv = global.CsvCodec.serializeTriagem(payload);
-      var suffix = modoCsv === "retorno" ? "retorno" : "primeira_consulta";
-      var filename = "triagem_" + sp.id + "_" + suffix + ".csv";
-      global.CsvCodec.downloadCsv(filename, csv);
-      ctx.showToast("CSV gerado (" + filename + ")! Envie este arquivo ao paciente.");
+    function refreshGeneratedLinkInPlace() {
+      var latestCfg = global.AppState.getClinicConfig();
+      var latestModo = spState.modoTriagem === "primeira" ? "primeira" : "retorno";
+      directLink = buildDirectLink(sp, spState, latestModo, latestCfg);
+      waMsg = buildReceptionMessage(sp, directLink, latestModo);
+      var linkEl = container.querySelector("#direct-triage-link");
+      var waEl = container.querySelector("#reception-wa-text");
+      if (linkEl) linkEl.value = directLink;
+      if (waEl) waEl.value = waMsg;
     }
 
-    function handlePreview(modoCsv) {
-      var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, spState, modoCsv);
-      var csv = global.CsvCodec.serializeTriagem(payload);
-      try {
-        global.localStorage.setItem(PREVIEW_STORAGE_KEY, csv);
-      } catch (e) {
-        // fallback via query params
-      }
-      global.open("./paciente.html?preview=1&esp=" + encodeURIComponent(sp.id) + "&modo=" + encodeURIComponent(modoCsv), "_blank");
+    // Bind events — Contatos da Clínica (sem re-render para não perder foco)
+    var waInput = container.querySelector("#clinic-whatsapp");
+    if (waInput) {
+      waInput.addEventListener("input", function () {
+        global.AppState.updateClinicConfig({ whatsapp: this.value }, { silent: true });
+        refreshGeneratedLinkInPlace();
+      });
     }
 
-    var btnNovo = container.querySelector('[data-action="export-csv-novo"]');
-    if (btnNovo) btnNovo.addEventListener("click", function () { handleExport("primeira_consulta"); });
+    var emailInput = container.querySelector("#clinic-email");
+    if (emailInput) {
+      emailInput.addEventListener("input", function () {
+        global.AppState.updateClinicConfig({ email: this.value }, { silent: true });
+        refreshGeneratedLinkInPlace();
+      });
+    }
 
-    var btnRet = container.querySelector('[data-action="export-csv-retorno"]');
-    if (btnRet) btnRet.addEventListener("click", function () { handleExport("retorno"); });
+    // Bind events — Gerar Link de Triagem
+    var modoBtns = container.querySelectorAll('[data-action="set-modo"]');
+    for (var mb = 0; mb < modoBtns.length; mb++) {
+      modoBtns[mb].addEventListener("click", function () {
+        var newModo = this.getAttribute("data-modo");
+        global.AppState.setModoTriagem(newModo);
+      });
+    }
 
-    var btnPrevRet = container.querySelector('[data-action="preview-patient-retorno"]');
-    if (btnPrevRet) btnPrevRet.addEventListener("click", function () { handlePreview("retorno"); });
-
-    var btnPrevNovo = container.querySelector('[data-action="preview-patient-novo"]');
-    if (btnPrevNovo) btnPrevNovo.addEventListener("click", function () { handlePreview("primeira_consulta"); });
+    var btnCopyLink = container.querySelector('[data-action="copy-direct-link"]');
+    if (btnCopyLink) {
+      btnCopyLink.addEventListener("click", function () {
+        refreshGeneratedLinkInPlace();
+        ctx.copyText(directLink, "Link direto da triagem copiado!");
+      });
+    }
 
     var btnCopyWa = container.querySelector('[data-action="copy-reception-wa"]');
     if (btnCopyWa) {
       btnCopyWa.addEventListener("click", function () {
+        refreshGeneratedLinkInPlace();
         ctx.copyText(waMsg, "Mensagem da recepção copiada para o WhatsApp!");
+      });
+    }
+
+    var btnOpenPatient = container.querySelector('[data-action="open-patient-page"]');
+    if (btnOpenPatient) {
+      btnOpenPatient.addEventListener("click", function () {
+        refreshGeneratedLinkInPlace();
+        global.open(directLink, "_blank", "noopener");
       });
     }
 
