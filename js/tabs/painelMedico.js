@@ -72,26 +72,23 @@
     var importMeta = spState.triagemImportadaMeta;
     var html = '<div class="stack">';
 
-    // 0. Card de Leitura de Resposta Colada (WhatsApp / E-mail)
+    // 0. Card de Upload / Drag-and-Drop do arquivo .json devolvido pelo paciente
     html +=
-      '<div class="card stack">' +
+      '<div class="card stack" id="medico-json-dropzone">' +
         '<div class="card-header">' +
           '<div>' +
-            '<h2 class="card-title">Receber Resposta do Paciente (WhatsApp ou E-mail)</h2>' +
+            '<h2 class="card-title">Receber Triagem do Paciente (.json)</h2>' +
             '<p class="card-subtitle">' +
               (importMeta
-                ? 'Última resposta carregada: <strong>' + escapeHtml(importMeta.origem) + '</strong> (' + escapeHtml(importMeta.pacienteNome) + ' • ' + (importMeta.modo === "retorno" ? "Retorno" : "1ª Consulta") + ').'
-                : 'Cole abaixo a mensagem devolvida pelo paciente no WhatsApp ou E-mail para atualizar automaticamente a Ficha Completa, Riscos, Mudanças e Prontuário.') +
+                ? 'Último arquivo carregado: <strong>' + escapeHtml(importMeta.origem) + '</strong> (' + escapeHtml(importMeta.pacienteNome) + ' • ' + (importMeta.modo === "retorno" ? "Retorno" : "1ª Consulta") + ').'
+                : 'Arraste e solte aqui ou selecione o arquivo <strong>.json</strong> devolvido pelo paciente para carregar a Ficha Completa, Riscos e Mudanças.') +
             '</p>' +
           '</div>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-action="load-demo-response">Carregar Resposta Exemplo</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="load-demo-json">Carregar JSON Exemplo</button>' +
         '</div>' +
         '<div class="form-group">' +
-          '<label class="form-label" for="medico-response-paste">Colar mensagem/bloco de resposta do paciente</label>' +
-          '<textarea id="medico-response-paste" class="form-textarea preview-box" rows="4" placeholder="Cole aqui a mensagem recebida contendo ===TRIAGEM_INICIO=== ... ===TRIAGEM_FIM==="></textarea>' +
-        '</div>' +
-        '<div class="block-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="parse-pasted-response">Processar Resposta Colada</button>' +
+          '<label class="form-label" for="medico-json-upload">Selecionar ou arrastar arquivo .json da triagem</label>' +
+          '<input type="file" id="medico-json-upload" class="form-control" accept=".json,application/json">' +
         '</div>' +
       '</div>';
 
@@ -278,6 +275,7 @@
           '<p class="card-subtitle">Você pode editar livremente abaixo antes de copiar para o seu sistema de prontuário eletrônico.</p>' +
           '<div class="block-actions" style="margin-top:0;">' +
             '<button type="button" class="btn btn-primary" data-action="copy-prontuario">Copiar para o Prontuário</button>' +
+            '<button type="button" class="btn btn-change" data-action="download-consulta-json">Baixar .json da Consulta</button>' +
             '<button type="button" class="btn btn-secondary btn-sm" data-action="reset-prontuario">Restaurar Automático</button>' +
           '</div>' +
           '<textarea class="form-textarea preview-box" id="prontuario-editor" rows="16" aria-label="Resumo editável para o prontuário">' + escapeHtml(textoAtualProntuario) + '</textarea>' +
@@ -287,29 +285,49 @@
     html += '</div>';
     container.innerHTML = html;
 
-    // Bind events — Processar resposta colada
-    var pasteEl = container.querySelector("#medico-response-paste");
-    var parseBtn = container.querySelector('[data-action="parse-pasted-response"]');
-    if (parseBtn && pasteEl) {
-      parseBtn.addEventListener("click", function () {
-        var raw = (pasteEl.value || "").trim();
-        if (!raw) {
-          ctx.showToast("Cole a mensagem enviada pelo paciente antes de processar.");
-          return;
-        }
+    // Bind events — Upload e Drag-and-Drop de arquivo .json
+    function processJsonFile(file) {
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function (ev) {
         try {
-          var parsed = global.LinkCodec.parseResponseMessage(raw);
-          global.AppState.importTriagemFromResponsePayload(parsed, "Mensagem colada (WhatsApp / E-mail)");
-          ctx.showToast("Resposta do paciente processada! Ficha Completa, Riscos e Mudanças atualizados.");
+          global.AppState.importTriagemFromTriageJson(ev.target.result, file.name);
+          ctx.showToast("Triagem .json carregada! Ficha Completa, Riscos e Mudanças atualizados.");
         } catch (err) {
-          ctx.showToast("Erro ao ler resposta: " + (err && err.message ? err.message : "formato inválido."));
+          ctx.showToast("Erro ao ler .json: " + (err && err.message ? err.message : "arquivo inválido."));
         }
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    var jsonUploadEl = container.querySelector("#medico-json-upload");
+    if (jsonUploadEl) {
+      jsonUploadEl.addEventListener("change", function () {
+        var file = this.files && this.files[0];
+        processJsonFile(file);
       });
     }
 
-    var demoRespBtn = container.querySelector('[data-action="load-demo-response"]');
-    if (demoRespBtn) {
-      demoRespBtn.addEventListener("click", function () {
+    var dropzoneEl = container.querySelector("#medico-json-dropzone");
+    if (dropzoneEl) {
+      dropzoneEl.addEventListener("dragover", function (e) {
+        e.preventDefault();
+        dropzoneEl.classList.add("card-change");
+      });
+      dropzoneEl.addEventListener("dragleave", function () {
+        dropzoneEl.classList.remove("card-change");
+      });
+      dropzoneEl.addEventListener("drop", function (e) {
+        e.preventDefault();
+        dropzoneEl.classList.remove("card-change");
+        var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        processJsonFile(file);
+      });
+    }
+
+    var demoJsonBtn = container.querySelector('[data-action="load-demo-json"]');
+    if (demoJsonBtn) {
+      demoJsonBtn.addEventListener("click", function () {
         var clinicCfg = global.AppState.getClinicConfig();
         var linkPayload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, "retorno", clinicCfg, selectedPatient);
         var riskMap = {};
@@ -318,7 +336,7 @@
             riskMap[perguntasAtivas[k].id] = perguntasAtivas[k].regraRisco;
           }
         }
-        var rows = [];
+        var answers = [];
         var triggeredOne = false;
         for (var idx = 0; idx < linkPayload.q.length; idx++) {
           var q = linkPayload.q[idx];
@@ -333,14 +351,34 @@
             st = "alterado";
             triggeredOne = true;
           }
-          rows.push({ i: q.i, l: q.l, a: ant, v: val, st: st });
+          answers.push({
+            id: q.i,
+            secao: q.s === "b" ? "base" : "especifica",
+            pergunta: q.l,
+            tipo: q.t,
+            opcoes: q.o,
+            valorAnterior: ant,
+            valorAtual: val,
+            status: st
+          });
         }
         var updatedReg = JSON.parse(JSON.stringify(linkPayload.p));
         updatedReg.atv = (updatedReg.atv ? updatedReg.atv + " + " : "") + "Iniciou caminhada diária";
-        var built = global.LinkCodec.buildResponseMessage(linkPayload, rows, sp.nome, updatedReg);
-        var parsed = global.LinkCodec.parseResponseMessage(built.text);
-        global.AppState.importTriagemFromResponsePayload(parsed, "Resposta Exemplo (" + sp.nome + ")");
-        ctx.showToast("Resposta de exemplo carregada com alterações de rotina e alertas de risco!");
+        var sampleJson = global.LinkCodec.buildTriageJsonPayload(linkPayload, answers, sp.nome, updatedReg);
+        var sampleName = global.LinkCodec.buildTriageJsonFilename(sampleJson.paciente.nome, sampleJson.dataEnvio);
+        global.AppState.importTriagemFromTriageJson(sampleJson, sampleName);
+        ctx.showToast("JSON de exemplo carregado com alterações de rotina e alertas de risco!");
+      });
+    }
+
+    var downloadJsonBtn = container.querySelector('[data-action="download-consulta-json"]');
+    if (downloadJsonBtn) {
+      downloadJsonBtn.addEventListener("click", function () {
+        var consultaJson = global.AppState.buildCurrentConsultationTriageJson();
+        if (!consultaJson) return;
+        var fname = global.LinkCodec.buildTriageJsonFilename(consultaJson.paciente.nome, consultaJson.dataEnvio);
+        global.LinkCodec.downloadTriageJson(fname, consultaJson);
+        ctx.showToast("Arquivo " + fname + " baixado para arquivamento e uso futuro no retorno!");
       });
     }
 
