@@ -102,3 +102,74 @@ def test_clinical_metric_dispatches_pediatric_vs_adult():
     assert 1 <= res["ped"]["percentile"] <= 99
     assert res["adult"]["method"] == "normal_cdf"
     assert 48 <= res["adult"]["percentile"] <= 52
+
+
+def test_conditional_who_percentile_and_chart_mode_classification():
+    res = run_node_json(
+        """
+        const pedPeso = PercentileEngine.shouldShowWhoPercentile("Peso", { specialtyId: "pediatria", idade: 5 });
+        const teenImc = PercentileEngine.shouldShowWhoPercentile("IMC", { specialtyId: "endocrinologia", idade: 16 });
+        const adultPeso = PercentileEngine.shouldShowWhoPercentile("Peso Corporal", { specialtyId: "endocrinologia", idade: 49 });
+        const labExam = PercentileEngine.shouldShowWhoPercentile("Peso", { specialtyId: "pediatria", idade: 5, source: "exam" });
+
+        const modeWho = PercentileEngine.classifyChartMode(
+          { nome: "Estatura", unidade: "cm", source: "metric" },
+          { specialtyId: "pediatria", idade: 5 }
+        );
+        const modeLineAdult = PercentileEngine.classifyChartMode(
+          { nome: "Peso Corporal", unidade: "kg", source: "metric" },
+          { specialtyId: "endocrinologia", idade: 49 }
+        );
+        const modeLineExam = PercentileEngine.classifyChartMode(
+          { nome: "Glicemia de Jejum", unidade: "mg/dL", source: "exam" },
+          { specialtyId: "pediatria", idade: 5 }
+        );
+        const modeBarsDays = PercentileEngine.classifyChartMode(
+          { nome: "Dias de Enxaqueca / Mês", unidade: "dias", source: "metric" },
+          { specialtyId: "neurologia", idade: 37 }
+        );
+        const modeBarsEva = PercentileEngine.classifyChartMode(
+          { nome: "Dor no Joelho (EVA)", unidade: "0-10", source: "metric" },
+          { specialtyId: "ortopedia", idade: 44 }
+        );
+        return { pedPeso, teenImc, adultPeso, labExam, modeWho, modeLineAdult, modeLineExam, modeBarsDays, modeBarsEva };
+        """
+    )
+
+    assert res["pedPeso"] is True
+    assert res["teenImc"] is True
+    assert res["adultPeso"] is False
+    assert res["labExam"] is False
+    assert res["modeWho"] == "who_percentile"
+    assert res["modeLineAdult"] == "line_reference"
+    assert res["modeLineExam"] == "line_reference"
+    assert res["modeBarsDays"] == "bars"
+    assert res["modeBarsEva"] == "bars"
+
+
+def test_safe_parsing_and_delta_summary_including_compound_bp():
+    res = run_node_json(
+        """
+        const parsedBp = PercentileEngine.parseNumericValue("120/80 mmHg");
+        const parsedBad = PercentileEngine.parseNumericValue("sem valor");
+        const deltaWeight = PercentileEngine.computeDeltaSummary(
+          [{ data: "01/06/2026", valor: 84.0 }, { data: "01/12/2026", valor: 80.5 }],
+          "kg"
+        );
+        const deltaBp = PercentileEngine.computeDeltaSummary(
+          [{ data: "01/06/2026", valor: "130/85" }, { data: "01/12/2026", valor: "120/80" }],
+          "mmHg"
+        );
+        return { parsedBp, parsedBad, deltaWeight, deltaBp };
+        """
+    )
+
+    assert res["parsedBp"]["valid"] is True
+    assert res["parsedBp"]["primary"] == 120
+    assert res["parsedBp"]["secondary"] == 80
+    assert res["parsedBp"]["isCompound"] is True
+    assert res["parsedBad"]["valid"] is False
+    assert res["deltaWeight"]["anteriorText"] == "84 kg"
+    assert res["deltaWeight"]["atualText"] == "80,5 kg"
+    assert res["deltaWeight"]["deltaText"] == "-3,5 kg"
+    assert res["deltaBp"]["deltaText"] == "-10/-5 mmHg"

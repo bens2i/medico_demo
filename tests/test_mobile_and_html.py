@@ -53,3 +53,17 @@ def test_ai_exam_extraction_technical_note_present():
     assert "Nota sobre leitura automática de exames" in historico_code
     assert "agente de IA" in historico_code
     assert "extração puramente programática" in historico_code
+
+
+def test_aba4_mirrored_chart_and_accessible_rows():
+    historico_code = HISTORICO_JS.read_text(encoding="utf-8")
+    layout_css = LAYOUT_CSS.read_text(encoding="utf-8")
+    assert "data-select-indicator" in historico_code
+    assert 'tabindex="0"' in historico_code
+    assert "buildWhoPercentileSvg" in historico_code
+    assert "buildLineReferenceSvg" in historico_code
+    assert "buildBarsSvg" in historico_code
+    assert "shouldShowWhoPercentile" in historico_code
+    assert "computeReferenceRangePercentile" not in historico_code
+    assert ".selectable-row" in layout_css
+    assert ".mirror-chart-svg" in layout_css
