@@ -34,23 +34,26 @@
     var importMeta = spState.triagemImportadaMeta;
     var html = '<div class="stack">';
 
-    // 0. Card de Upload do CSV Preenchido pelo Paciente
+    // 0. Card de Leitura de Resposta Colada (WhatsApp / E-mail)
     html +=
       '<div class="card stack">' +
         '<div class="card-header">' +
           '<div>' +
-            '<h2 class="card-title">Receber CSV Preenchido pelo Paciente</h2>' +
+            '<h2 class="card-title">Receber Resposta do Paciente (WhatsApp ou E-mail)</h2>' +
             '<p class="card-subtitle">' +
               (importMeta
-                ? 'Último arquivo carregado: <strong>' + escapeHtml(importMeta.origem) + '</strong> (' + escapeHtml(importMeta.pacienteNome) + ' • ' + (importMeta.modo === "retorno" ? "Retorno" : "1ª Consulta") + ').'
-                : 'Suba o arquivo .csv devolvido pelo paciente para atualizar automaticamente Riscos, Mudanças e Prontuário.') +
+                ? 'Última resposta carregada: <strong>' + escapeHtml(importMeta.origem) + '</strong> (' + escapeHtml(importMeta.pacienteNome) + ' • ' + (importMeta.modo === "retorno" ? "Retorno" : "1ª Consulta") + ').'
+                : 'Cole abaixo a mensagem devolvida pelo paciente no WhatsApp ou E-mail para atualizar automaticamente Riscos, Mudanças e Prontuário.') +
             '</p>' +
           '</div>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-action="load-demo-csv">Carregar CSV Exemplo</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="load-demo-response">Carregar Resposta Exemplo</button>' +
         '</div>' +
         '<div class="form-group">' +
-          '<label class="form-label" for="medico-csv-upload">Selecionar arquivo .csv do paciente</label>' +
-          '<input type="file" id="medico-csv-upload" class="form-control" accept=".csv,text/csv">' +
+          '<label class="form-label" for="medico-response-paste">Colar mensagem/bloco de resposta do paciente</label>' +
+          '<textarea id="medico-response-paste" class="form-textarea preview-box" rows="4" placeholder="Cole aqui a mensagem recebida contendo ===TRIAGEM_INICIO=== ... ===TRIAGEM_FIM==="></textarea>' +
+        '</div>' +
+        '<div class="block-actions">' +
+          '<button type="button" class="btn btn-primary" data-action="parse-pasted-response">Processar Resposta Colada</button>' +
         '</div>' +
       '</div>';
 
@@ -152,45 +155,57 @@
     html += '</div>';
     container.innerHTML = html;
 
-    var csvUploadEl = container.querySelector("#medico-csv-upload");
-    if (csvUploadEl) {
-      csvUploadEl.addEventListener("change", function () {
-        var file = this.files && this.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          try {
-            var parsed = global.CsvCodec.parseTriagem(ev.target.result);
-            global.AppState.importTriagemFromCsvPayload(parsed, file.name);
-            ctx.showToast("CSV do paciente importado! Riscos, Mudanças e Prontuário atualizados.");
-          } catch (err) {
-            ctx.showToast("Erro ao ler CSV: " + (err && err.message ? err.message : "arquivo inválido."));
-          }
-        };
-        reader.readAsText(file, "UTF-8");
+    var pasteEl = container.querySelector("#medico-response-paste");
+    var parseBtn = container.querySelector('[data-action="parse-pasted-response"]');
+    if (parseBtn && pasteEl) {
+      parseBtn.addEventListener("click", function () {
+        var raw = (pasteEl.value || "").trim();
+        if (!raw) {
+          ctx.showToast("Cole a mensagem enviada pelo paciente antes de processar.");
+          return;
+        }
+        try {
+          var parsed = global.LinkCodec.parseResponseMessage(raw);
+          global.AppState.importTriagemFromResponsePayload(parsed, "Mensagem colada (WhatsApp / E-mail)");
+          ctx.showToast("Resposta do paciente processada! Riscos, Mudanças e Prontuário atualizados.");
+        } catch (err) {
+          ctx.showToast("Erro ao ler resposta: " + (err && err.message ? err.message : "formato inválido."));
+        }
       });
     }
 
-    var demoCsvBtn = container.querySelector('[data-action="load-demo-csv"]');
-    if (demoCsvBtn) {
-      demoCsvBtn.addEventListener("click", function () {
-        var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, spState, "retorno");
-        // Simula alterações reais do paciente no CSV de retorno (incluindo gatilho de risco)
-        for (var idx = 0; idx < payload.perguntas.length; idx++) {
-          var q = payload.perguntas[idx];
-          if (q.id === "queixa") {
-            q.resposta_atual = (q.resposta_anterior ? q.resposta_anterior + " — " : "") + "Piora recente dos sintomas na última semana";
-            q.status_diff = "alterado";
-          } else if (q.secao === "especifica" && q.regraRisco && q.regraRisco.gatilhos && q.regraRisco.gatilhos.length > 0) {
-            q.resposta_atual = q.regraRisco.gatilhos[0];
-            q.status_diff = "alterado";
-            break;
+    var demoRespBtn = container.querySelector('[data-action="load-demo-response"]');
+    if (demoRespBtn) {
+      demoRespBtn.addEventListener("click", function () {
+        var clinicCfg = global.AppState.getClinicConfig();
+        var linkPayload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, "retorno", clinicCfg);
+        var riskMap = {};
+        for (var k = 0; k < perguntasAtivas.length; k++) {
+          if (perguntasAtivas[k].regraRisco) {
+            riskMap[perguntasAtivas[k].id] = perguntasAtivas[k].regraRisco;
           }
         }
-        var csvStr = global.CsvCodec.serializeTriagem(payload);
-        var parsed = global.CsvCodec.parseTriagem(csvStr);
-        global.AppState.importTriagemFromCsvPayload(parsed, "triagem_exemplo_" + sp.id + ".csv");
-        ctx.showToast("CSV de exemplo carregado com alterações e alertas de risco!");
+        var rows = [];
+        var triggeredOne = false;
+        for (var idx = 0; idx < linkPayload.q.length; idx++) {
+          var q = linkPayload.q[idx];
+          var ant = q.a || "";
+          var val = ant;
+          var st = "mantido";
+          if (q.i === "queixa") {
+            val = (ant ? ant + " — " : "") + "Piora recente dos sintomas na última semana";
+            st = "alterado";
+          } else if (!triggeredOne && q.s === "e" && riskMap[q.i] && riskMap[q.i].gatilhos && riskMap[q.i].gatilhos.length > 0) {
+            val = riskMap[q.i].gatilhos[0];
+            st = "alterado";
+            triggeredOne = true;
+          }
+          rows.push({ i: q.i, l: q.l, a: ant, v: val, st: st });
+        }
+        var built = global.LinkCodec.buildResponseMessage(linkPayload, rows, sp.nome);
+        var parsed = global.LinkCodec.parseResponseMessage(built.text);
+        global.AppState.importTriagemFromResponsePayload(parsed, "Resposta Exemplo (" + sp.nome + ")");
+        ctx.showToast("Resposta de exemplo carregada com alterações e alertas de risco!");
       });
     }
 

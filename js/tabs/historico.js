@@ -3,7 +3,6 @@
   "use strict";
 
   var showImportPanel = false;
-  var showRemarcacaoCard = false;
   var editingExams = false;
   var editingMetricIdx = -1;
   var showAddTimelineForm = false;
@@ -22,23 +21,6 @@
     var mm = String(d.getMonth() + 1).padStart(2, "0");
     var yyyy = d.getFullYear();
     return dd + "/" + mm + "/" + yyyy;
-  }
-
-  function buildReceptionWhatsApp(sp) {
-    var link = "./paciente.html";
-    try {
-      var href = global.location.href;
-      link = href.substring(0, href.lastIndexOf("/") + 1) + "paciente.html";
-    } catch (e) {
-      link = "./paciente.html";
-    }
-    return (
-      "Olá, " + sp.paciente.nome + "! Tudo bem? 😊\n" +
-      "Aqui é da recepção da *" + sp.clinicaFicticia + "*.\n" +
-      "Seu retorno de *" + sp.nome + "* com *" + sp.medicoFicticio + "* está pré-agendado!\n\n" +
-      "Estamos enviando em anexo o arquivo .csv da sua última consulta. Abra o link abaixo, carregue o arquivo e confirme se seus dados continuam iguais (leva menos de 1 minuto):\n" +
-      "🔗 " + link
-    );
   }
 
   function buildPercentileChartSvg(config) {
@@ -434,7 +416,7 @@
             '<button type="button" class="btn btn-secondary btn-sm" data-action="toggle-add-timeline">' +
               (showAddTimelineForm ? 'Cancelar Registro' : '+ Novo Registro') +
             '</button>' +
-            '<button type="button" class="btn btn-change" data-action="toggle-remarcacao">Gerar CSV de Retorno e Enviar Nova Triagem</button>' +
+            '<button type="button" class="btn btn-change" data-action="preparar-retorno">Preparar Triagem de Retorno</button>' +
           '</div>' +
         '</div>';
 
@@ -462,20 +444,6 @@
           '</div>' +
           '<div class="block-actions">' +
             '<button type="button" class="btn btn-primary" data-action="save-timeline-entry">Adicionar à Linha do Tempo</button>' +
-          '</div>' +
-        '</div>';
-    }
-
-    if (showRemarcacaoCard) {
-      var msgRec = buildReceptionWhatsApp(sp);
-      html +=
-        '<div class="card card-change stack" id="remarcacao-card">' +
-          '<h3 class="card-title">Mensagem de Remarcação para a Recepção (WhatsApp)</h3>' +
-          '<pre class="preview-box">' + escapeHtml(msgRec) + '</pre>' +
-          '<div class="block-actions">' +
-            '<button type="button" class="btn btn-primary" data-action="download-retorno-csv">Baixar CSV de Retorno (.csv)</button>' +
-            '<button type="button" class="btn btn-secondary" data-action="copy-remarcacao">Copiar Mensagem WhatsApp</button>' +
-            '<button type="button" class="btn btn-change" data-action="simular-link-paciente">Simular Paciente Abrindo o Link ↗</button>' +
           '</div>' +
         '</div>';
     }
@@ -652,45 +620,12 @@
       });
     }
 
-    // Bind events — Remarcação
-    var remBtn = container.querySelector('[data-action="toggle-remarcacao"]');
-    if (remBtn) {
-      remBtn.addEventListener("click", function () {
-        showRemarcacaoCard = !showRemarcacaoCard;
-        render(container, ctx);
-      });
-    }
-
-    var copyRemBtn = container.querySelector('[data-action="copy-remarcacao"]');
-    if (copyRemBtn) {
-      copyRemBtn.addEventListener("click", function () {
-        ctx.copyText(buildReceptionWhatsApp(sp), "Mensagem de remarcação copiada para o WhatsApp!");
-      });
-    }
-
-    var dlRetBtn = container.querySelector('[data-action="download-retorno-csv"]');
-    if (dlRetBtn) {
-      dlRetBtn.addEventListener("click", function () {
-        var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, spState, "retorno");
-        var csv = global.CsvCodec.serializeTriagem(payload);
-        var filename = "triagem_" + sp.id + "_retorno.csv";
-        global.CsvCodec.downloadCsv(filename, csv);
-        ctx.showToast("CSV de Retorno gerado (" + filename + ")!");
-      });
-    }
-
-    var simLinkBtn = container.querySelector('[data-action="simular-link-paciente"]');
-    if (simLinkBtn) {
-      simLinkBtn.addEventListener("click", function () {
-        var payload = global.CsvCodec.buildTriagemPayloadFromState(sp, spState, "retorno");
-        var csv = global.CsvCodec.serializeTriagem(payload);
-        try {
-          global.localStorage.setItem("jornada_paciente_preview_csv", csv);
-        } catch (e) {
-          // fallback query params
-        }
-        global.open("./paciente.html?preview=1&esp=" + encodeURIComponent(sp.id) + "&modo=retorno", "_blank");
-        ctx.showToast("Abrindo visão do paciente em nova aba!");
+    // Bind events — Preparar Triagem de Retorno (atualiza base e leva direto à Aba 1)
+    var prepRetBtn = container.querySelector('[data-action="preparar-retorno"]');
+    if (prepRetBtn) {
+      prepRetBtn.addEventListener("click", function () {
+        global.AppState.prepareReturnFromCurrentConsultation();
+        ctx.showToast("Dados da consulta atual consolidados! Aba 1 pronta para gerar o link de retorno.");
       });
     }
   }
