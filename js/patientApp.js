@@ -9,6 +9,7 @@
   var regEditStates = {}; // { [fieldKey]: "mantem" | "alterar" }
   var isDemoFallback = false;
   var demoNoticeReason = "";
+  var lastDownloadedFilename = "";
   var currentTheme = "light";
 
   var REG_FIELDS = [
@@ -176,10 +177,10 @@
     return true;
   }
 
-  function buildCurrentResponseObject() {
+  function buildCurrentTriageJson() {
     if (!currentPayload || !global.LinkCodec) return null;
     var isRetorno = currentPayload.md === "r";
-    var rows = [];
+    var answers = [];
 
     for (var i = 0; i < currentPayload.q.length; i++) {
       var q = currentPayload.q[i];
@@ -188,36 +189,65 @@
       var st = "novo";
 
       if (isRetorno) {
-        if (!ant && val) {
-          st = "alterado";
-        } else if (ant.toLowerCase() === val.toLowerCase()) {
-          st = "mantido";
-        } else {
-          st = "alterado";
-        }
-      } else {
-        st = val ? "novo" : "pendente";
+        st = ant.toLowerCase() === val.toLowerCase() ? "mantido" : "alterado";
       }
 
-      rows.push({
-        i: q.i,
-        l: q.l,
-        a: q.a || "",
-        v: currentAnswers[q.i] !== undefined ? currentAnswers[q.i] : "",
-        st: st
+      answers.push({
+        id: q.i,
+        secao: q.s === "b" ? "base" : "especifica",
+        pergunta: q.l,
+        tipo: q.t || "text",
+        opcoes: Array.isArray(q.o) ? q.o.slice() : [],
+        valorAnterior: q.a || "",
+        valorAtual: currentAnswers[q.i] !== undefined ? currentAnswers[q.i] : "",
+        status: st
       });
     }
 
     var sp = getSpecialtyById(currentPayload.e);
     var spName = (sp && sp.id === currentPayload.e) ? sp.nome : currentPayload.e;
-    return global.LinkCodec.buildResponseMessage(currentPayload, rows, spName, currentRegistration);
+    return global.LinkCodec.buildTriageJsonPayload(currentPayload, answers, spName, currentRegistration);
   }
 
-  function updateLimitWarningIfPresent() {
-    var warnEl = document.getElementById("patient-wa-limit-warning");
-    if (!warnEl) return;
-    var built = buildCurrentResponseObject();
-    warnEl.hidden = !(built && built.exceedsWaLimit);
+  function handleSendTriageJson() {
+    if (!validateRegistrationIfFirstConsult()) return;
+    var triageJson = buildCurrentTriageJson();
+    if (!triageJson) return;
+
+    var filename = global.LinkCodec.buildTriageJsonFilename(triageJson.paciente.nome, triageJson.dataEnvio);
+    var jsonStr = JSON.stringify(triageJson, null, 2);
+
+    function triggerDownloadFallback() {
+      global.LinkCodec.downloadTriageJson(filename, jsonStr);
+      lastDownloadedFilename = filename;
+      var box = document.getElementById("patient-json-fallback-box");
+      var nameEl = document.getElementById("patient-json-filename");
+      if (nameEl) nameEl.textContent = filename;
+      if (box) box.hidden = false;
+      showToast("Arquivo " + filename + " baixado! Anexe-o no WhatsApp ou E-mail da clínica.");
+    }
+
+    try {
+      if (typeof File === "function" && navigator.share && navigator.canShare) {
+        var jsonFile = new File([jsonStr], filename, { type: "application/json" });
+        if (navigator.canShare({ files: [jsonFile] })) {
+          navigator.share({
+            title: "Triagem Pré-Consulta (" + (triageJson.paciente.nome || "Paciente") + ")",
+            text: "Segue o arquivo .json preenchido da minha triagem pré-consulta.",
+            files: [jsonFile]
+          }).then(function () {
+            showToast("Arquivo .json compartilhado com sucesso!");
+          }).catch(function () {
+            triggerDownloadFallback();
+          });
+          return;
+        }
+      }
+    } catch (e) {
+      // fallback para download automático
+    }
+
+    triggerDownloadFallback();
   }
 
   function renderRegistrationSection(isRetorno) {
@@ -360,9 +390,6 @@
       }
     }
 
-    var builtPreview = buildCurrentResponseObject();
-    var showLimitWarn = Boolean(builtPreview && builtPreview.exceedsWaLimit);
-
     var html = '<div class="stack">';
 
     if (isDemoFallback) {
@@ -410,21 +437,33 @@
       html += '</div>';
     }
 
-    // Card final de envio direto (WhatsApp / E-mail / Copiar)
+    // Card final de geração/envio do arquivo .json (Web Share API no mobile + Download fallback no desktop)
+    var waDirectUrl = global.LinkCodec.buildWhatsAppUrl(
+      currentPayload.w,
+      "Olá! Segue em anexo o arquivo .json da minha triagem pré-consulta."
+    );
+    var mailDirectUrl = global.LinkCodec.buildMailtoUrl(
+      currentPayload.em,
+      "Triagem Pré-Consulta — " + (currentRegistration.n || "Paciente"),
+      "Olá! Segue em anexo o arquivo .json da minha triagem pré-consulta."
+    );
+
     html +=
       '<div class="card stack">' +
-        '<h3 class="card-title">Finalizar e Enviar à Clínica</h3>' +
-        '<p class="card-subtitle">Suas respostas não ficam salvas neste navegador. Escolha abaixo como prefere enviar diretamente para a recepção.</p>' +
-        '<div id="patient-wa-limit-warning" class="callout-info" role="note"' + (showLimitWarn ? '' : ' hidden') + '>' +
-          '<strong>Mensagem longa para abertura direta no WhatsApp:</strong>' +
-          'Como o texto ultrapassou o limite recomendado de 1.800 caracteres para links diretos, recomendamos clicar em <strong>Copiar Mensagem Completa</strong> e colar diretamente na conversa do WhatsApp da clínica.' +
-        '</div>' +
+        '<h3 class="card-title">Finalizar e Enviar Triagem (.json)</h3>' +
+        '<p class="card-subtitle">Seus dados não ficam salvos neste navegador. Ao clicar abaixo, geramos o arquivo <strong>.json</strong> da sua triagem para envio direto à clínica.</p>' +
         '<div class="block-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="send-whatsapp">Enviar Respostas via WhatsApp</button>' +
-          '<button type="button" class="btn btn-secondary" data-action="send-email">Enviar por E-mail</button>' +
-          '<button type="button" class="btn btn-change" data-action="copy-response">' +
-            (showLimitWarn ? 'Copiar Mensagem Completa' : 'Copiar Resposta') +
-          '</button>' +
+          '<button type="button" class="btn btn-primary" data-action="send-triage-json">Finalizar e Enviar Triagem (.json)</button>' +
+        '</div>' +
+        '<div id="patient-json-fallback-box" class="callout-info stack" role="note"' + (lastDownloadedFilename ? '' : ' hidden') + '>' +
+          '<div>' +
+            '<strong>Arquivo salvo no seu dispositivo: <span id="patient-json-filename">' + escapeHtml(lastDownloadedFilename) + '</span></strong>' +
+            'Agora basta anexar este arquivo <strong>.json</strong> na conversa da clínica:' +
+          '</div>' +
+          '<div class="block-actions" style="margin-top:4px;">' +
+            '<a class="btn btn-secondary btn-sm" href="' + escapeHtml(waDirectUrl) + '" target="_blank" rel="noopener">Abrir WhatsApp da Clínica</a>' +
+            '<a class="btn btn-secondary btn-sm" href="' + escapeHtml(mailDirectUrl) + '">Abrir E-mail da Clínica</a>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
@@ -450,7 +489,6 @@
       regInputs[ri].addEventListener("input", function () {
         var key = this.getAttribute("data-reg-key");
         currentRegistration[key] = this.value;
-        updateLimitWarningIfPresent();
       });
     }
 
@@ -482,46 +520,13 @@
       el.addEventListener(evName, function () {
         var qid = this.getAttribute("data-pq-id");
         currentAnswers[qid] = this.value;
-        updateLimitWarningIfPresent();
       });
     }
 
-    // Bind events — Envio WhatsApp / E-mail / Copiar
-    var waBtn = root.querySelector('[data-action="send-whatsapp"]');
-    if (waBtn) {
-      waBtn.addEventListener("click", function () {
-        if (!validateRegistrationIfFirstConsult()) return;
-        var built = buildCurrentResponseObject();
-        if (!built) return;
-        if (built.exceedsWaLimit) {
-          copyText(built.text, "Mensagem longa copiada! Cole diretamente na conversa do WhatsApp da clínica.");
-        }
-        var waUrl = global.LinkCodec.buildWhatsAppUrl(currentPayload.w, built.text);
-        global.open(waUrl, "_blank", "noopener");
-      });
-    }
-
-    var emailBtn = root.querySelector('[data-action="send-email"]');
-    if (emailBtn) {
-      emailBtn.addEventListener("click", function () {
-        if (!validateRegistrationIfFirstConsult()) return;
-        var built = buildCurrentResponseObject();
-        if (!built) return;
-        var pacNome = currentRegistration.n || "Paciente";
-        var subject = "Pré-Consulta Respondida — " + pacNome;
-        var mailUrl = global.LinkCodec.buildMailtoUrl(currentPayload.em, subject, built.text);
-        global.location.href = mailUrl;
-      });
-    }
-
-    var copyBtn = root.querySelector('[data-action="copy-response"]');
-    if (copyBtn) {
-      copyBtn.addEventListener("click", function () {
-        if (!validateRegistrationIfFirstConsult()) return;
-        var built = buildCurrentResponseObject();
-        if (!built) return;
-        copyText(built.text, "Resposta completa copiada! Agora basta colar no WhatsApp ou E-mail da clínica.");
-      });
+    // Bind event — Finalizar e Enviar Triagem (.json)
+    var sendJsonBtn = root.querySelector('[data-action="send-triage-json"]');
+    if (sendJsonBtn) {
+      sendJsonBtn.addEventListener("click", handleSendTriageJson);
     }
   }
 
