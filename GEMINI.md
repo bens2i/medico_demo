@@ -27,9 +27,12 @@ Aplicação web **100% estática (client-side)** para consultórios médicos (`b
        - Bloco recolhível com texto plano estruturado + botão **"Copiar para o Prontuário"** (1 clique) + botão **"Baixar `.json` da Consulta"** para arquivamento e uso futuro no retorno.
    - **Aba 3 — Pós-Consulta (Kits de Orientações + Criador de Kits):**
      - Blocos padronizados da especialidade + **"+ Novo Kit de Orientação"** (criar, editar e excluir kits customizados salvos em `localStorage`) + observações livres + data de retorno, gerando resumo para **WhatsApp** e **PDF/Impressão limpa** (`@media print`).
-   - **Aba 4 — Acompanhamento Histórico, Exames e Percentis:**
-     - Linha do tempo (12–18 meses), **Tabela de Métricas Clínicas** e **Tabela Evolutiva de Resultados de Exames** exibindo o **percentil exato entre parênteses** ao lado de cada valor — ex.: `19,2 kg (P68)` ou `118 mg/dL (P74)` — além de `Normal`/`Alto`/`Baixo` e seta de variação.
-     - Botão **"Simular Importação de Novo Exame"** com conferência, **nota técnica explicativa** sobre o uso de agente de IA em produção para leitura de múltiplos formatos de laudos/PDFs/imagens, e botão **"Preparar Triagem de Retorno"**.
+   - **Aba 4 — Acompanhamento Histórico, Exames e Gráfico Espelhado:**
+     - Linha do tempo (12–18 meses), **Indicadores de Evolução Clínica** e **Tabela Evolutiva de Resultados de Exames** sincronizados dinamicamente com um **Gráfico Espelhado** (SVG/CSS puro, sem bibliotecas externas) em 3 modos:
+       1. **Curva de Percentil OMS (`P3`–`P97`):** exclusiva para antropometria (`peso`, `altura`/`estatura`, `imc`) em Pediatria ou pacientes `< 19 anos`, mantendo o percentil exato `(Pxx)` nas células (ex.: `19,2 kg (P68)`).
+       2. **Linha + Faixa de Referência:** faixa sombreada entre `refMin` e `refMax` + evolução do paciente para exames laboratoriais e métricas contínuas de adultos (sem `(Pxx)`, exibindo valor absoluto com unidade, status `Normal`/`Alto`/`Baixo` e variação `Anterior → Atual`).
+       3. **Barras de Evolução / Frequência:** barras verticais proporcionais para contagens, episódios ou escalas clínicas (ex.: dias de dor/mês, crises, EVA 0–10).
+     - Botão **"Simular Importação de Novo Exame"** com conferência (atualizando o gráfico imediatamente), **nota técnica explicativa** sobre o uso de agente de IA em produção para leitura de múltiplos formatos de laudos/PDFs/imagens, e botão **"Preparar Triagem de Retorno"**.
 
 2. **Página Fixa de Triagem do Paciente (`paciente.html`):**
    - Interface limpa, mobile-first e **totalmente stateless** (não grava em `localStorage`, cookies ou servidor, e nunca exibe regras internas de risco).
@@ -68,7 +71,7 @@ Aplicação web **100% estática (client-side)** para consultórios médicos (`b
 │   ├── data/
 │   │   └── specialties.js      # Base (window.SPECIALTIES_DATA) com 14 especialidades e >= 3 pacientes por área
 │   ├── linkCodec.js            # Compressão LZ + Base64URL (#d=...) + gerador/validador do arquivo .json de triagem
-│   ├── percentileEngine.js     # Cálculo determinístico de percentil exato (Curvas OMS pediátricas + CDF normal)
+│   ├── percentileEngine.js     # Percentis OMS condicionais (< 19a antropometria), classificação de modo do gráfico e delta
 │   ├── state.js                # Estado em memória + localStorage do médico (perguntas + kits customizados + contatos)
 │   ├── combobox.js             # Dropdown pesquisável reutilizável (Especialidades e Pacientes)
 │   ├── clinicalEngine.js       # Motor puro: cálculo de idade, Diff Clínico, Regras de Risco e status de exames
@@ -76,7 +79,7 @@ Aplicação web **100% estática (client-side)** para consultórios médicos (`b
 │   │   ├── configTriagem.js    # Aba 1 (Médico): 1º Editor Perguntas -> 2º Gerar Link (Combobox ou Upload .json anterior)
 │   │   ├── painelMedico.js     # Aba 2 (Médico): Upload .json paciente + Ficha Completa + Riscos + Mudanças + Prontuário
 │   │   ├── posConsulta.js      # Aba 3 (Médico): Kits da especialidade + Criador de Novos Kits + WhatsApp + Print
-│   │   └── historico.js        # Aba 4 (Médico): Timeline + Tabelas com Percentil (Pxx) + Nota IA + Retorno
+│   │   └── historico.js        # Aba 4 (Médico): Timeline + Tabelas + Gráfico Espelhado (3 modos) + Nota IA + Retorno
 │   ├── patientApp.js           # Controlador exclusivo e stateless de paciente.html
 │   └── app.js                  # Controlador principal de index.html
 └── tests/
