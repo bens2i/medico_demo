@@ -30,6 +30,7 @@ def test_required_project_structure_exists():
         ROOT / "css" / "print.css",
         ROOT / "js" / "data" / "specialties.js",
         ROOT / "js" / "linkCodec.js",
+        ROOT / "js" / "percentileEngine.js",
         ROOT / "js" / "state.js",
         ROOT / "js" / "combobox.js",
         ROOT / "js" / "clinicalEngine.js",
@@ -105,3 +106,22 @@ def test_tab1_order_editor_before_generate_link():
     assert pos_contacts < pos_editor < pos_link_card, (
         "Ordem obrigatória violada na Aba 1: Contatos + Editor de Perguntas devem vir antes de Gerar Link de Triagem"
     )
+    assert "patient-return-combobox" in cfg_js, "Combobox pesquisável de pacientes obrigatório no Retorno"
+    assert "Clique aqui para preencher o formulário" in cfg_js, "Link âncora limpo obrigatório na Aba 1"
+
+
+def test_new_feature_contracts_across_tabs():
+    patient_js = (ROOT / "js" / "patientApp.js").read_text(encoding="utf-8")
+    for field_label in ("Nome completo", "Data de nascimento", "Endereço", "Escola onde estuda", "Atividades que pratica"):
+        assert field_label in patient_js, f"Campo cadastral obrigatório ausente em patientApp.js: {field_label}"
+
+    painel_js = (ROOT / "js" / "tabs" / "painelMedico.js").read_text(encoding="utf-8")
+    assert "Ficha Completa da Anamnese" in painel_js
+    assert "Exportação para Prontuário" in painel_js
+
+    pos_js = (ROOT / "js" / "tabs" / "posConsulta.js").read_text(encoding="utf-8")
+    assert "+ Novo Kit de Orientação" in pos_js
+
+    hist_js = (ROOT / "js" / "tabs" / "historico.js").read_text(encoding="utf-8")
+    assert "PercentileEngine" in hist_js
+    assert "percentile-legend" in hist_js

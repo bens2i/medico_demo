@@ -234,6 +234,9 @@
     var exames = spState.exames;
     var historico = spState.historico || [];
     var metricas = spState.metricas || sp.metricasHistorico || [];
+    var activePatient = (spState.triagemAtual && spState.triagemAtual.dadosCadastrais) ||
+      global.AppState.getSelectedPatient(sp, spState) ||
+      sp.paciente || {};
 
     var html = '<div class="stack">';
 
@@ -321,9 +324,15 @@
           var prevVal = c > 0 ? bio.valores[c - 1] : undefined;
           var ev = global.ClinicalEngine.evaluateExamValue(val, bio.refMin, bio.refMax, prevVal);
           var badgeClass = ev.status === "alto" ? "badge-risk-high" : (ev.status === "baixo" ? "badge-risk-mod" : "badge-ok");
+          var pctObj = global.PercentileEngine
+            ? global.PercentileEngine.computeReferenceRangePercentile(val, bio.refMin, bio.refMax)
+            : null;
+          var formattedCell = global.PercentileEngine
+            ? global.PercentileEngine.formatValueWithPercentile(val, bio.unidade, pctObj ? pctObj.percentile : null)
+            : (String(val) + " " + bio.unidade);
           html +=
             '<td>' +
-              '<span class="exam-cell-val">' + escapeHtml(val) + '</span>' +
+              '<span class="exam-cell-val">' + escapeHtml(formattedCell) + '</span> ' +
               '<span class="badge ' + badgeClass + '">' + ev.statusLabel + '</span>' +
               (ev.trend ? '<span class="exam-trend" title="Variação em relação ao exame anterior">' + ev.trend + '</span>' : '') +
             '</td>';
@@ -333,6 +342,11 @@
     }
 
     html += '</tbody></table></div>';
+    html +=
+      '<p class="percentile-legend">' +
+        'Percentis estimados deterministicamente (P1–P99): distribuição normal acumulada (CDF) pela faixa de referência laboratorial ' +
+        'e curvas referenciais OMS (LMS por sexo e idade) para antropometria pediátrica (&lt; 19 anos).' +
+      '</p>';
 
     if (editingExams) {
       html +=
@@ -374,12 +388,24 @@
           '</div>' +
           '<div class="metric-series">';
 
+      var seriesVals = met.serie.map(function (itemPt) { return itemPt.valor; });
       for (var s = 0; s < met.serie.length; s++) {
         var pt = met.serie[s];
+        var mPct = global.PercentileEngine
+          ? global.PercentileEngine.computeClinicalMetricPercentile(met.nome, pt.valor, {
+              sexo: activePatient.sexo || "M",
+              dataNascimento: activePatient.dataNascimento || "",
+              refDate: pt.data,
+              seriesValues: seriesVals
+            })
+          : null;
+        var mFormatted = global.PercentileEngine
+          ? global.PercentileEngine.formatValueWithPercentile(pt.valor, met.unidade, mPct ? mPct.percentile : null)
+          : (String(pt.valor) + " " + met.unidade);
         html +=
           '<div class="metric-point">' +
             '<div style="font-size:0.75rem;color:var(--text-muted);">' + escapeHtml(pt.data) + '</div>' +
-            '<div style="font-size:1.05rem;font-weight:700;">' + escapeHtml(pt.valor) + '</div>' +
+            '<div style="font-size:0.96rem;font-weight:700;">' + escapeHtml(mFormatted) + '</div>' +
           '</div>';
       }
       html += '</div>';
