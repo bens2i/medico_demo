@@ -77,6 +77,10 @@
       activeSpecialtyId: list.length > 0 ? list[0].id : "clinica_geral",
       activeTab: "pre-consulta",
       theme: "light",
+      clinicConfig: {
+        whatsapp: "5511999999999",
+        email: "recepcao@clinicaexemplo.com.br"
+      },
       bySpecialty: bySpecialty
     };
   }
@@ -123,6 +127,12 @@
         : fresh.activeSpecialtyId;
       fresh.activeTab = saved.activeTab || "pre-consulta";
       fresh.theme = saved.theme === "dark" ? "dark" : "light";
+      if (saved.clinicConfig && typeof saved.clinicConfig === "object") {
+        fresh.clinicConfig = {
+          whatsapp: String(saved.clinicConfig.whatsapp || ""),
+          email: String(saved.clinicConfig.email || "")
+        };
+      }
       for (var key in fresh.bySpecialty) {
         if (Object.prototype.hasOwnProperty.call(fresh.bySpecialty, key) && saved.bySpecialty[key]) {
           var merged = saved.bySpecialty[key];
@@ -285,6 +295,138 @@
     return true;
   }
 
+  function getClinicConfig() {
+    if (!state.clinicConfig) {
+      state.clinicConfig = { whatsapp: "5511999999999", email: "recepcao@clinicaexemplo.com.br" };
+    }
+    return state.clinicConfig;
+  }
+
+  function updateClinicConfig(partial, options) {
+    var cfg = getClinicConfig();
+    if (partial && typeof partial === "object") {
+      if (partial.whatsapp !== undefined) cfg.whatsapp = String(partial.whatsapp);
+      if (partial.email !== undefined) cfg.email = String(partial.email);
+    }
+    if (options && options.silent) {
+      safeSave(state);
+    } else {
+      notify();
+    }
+  }
+
+  function importTriagemFromResponsePayload(parsedResponse, sourceLabel) {
+    if (!parsedResponse || !Array.isArray(parsedResponse.r)) return false;
+    if (parsedResponse.e && getSpecialtyById(parsedResponse.e)) {
+      state.activeSpecialtyId = parsedResponse.e;
+    }
+    var sp = getCurrentSpecialty();
+    var spState = getCurrentSpecialtyState();
+    if (!sp || !spState) return false;
+
+    var isRetorno = parsedResponse.md === "r";
+    spState.modoTriagem = isRetorno ? "retorno" : "primeira";
+    spState.triagemImportadaMeta = {
+      pacienteNome: (parsedResponse.p && parsedResponse.p.n) || sp.paciente.nome,
+      pacienteIdade: (parsedResponse.p && parsedResponse.p.i) || sp.paciente.idade,
+      modo: isRetorno ? "retorno" : "primeira_consulta",
+      dataReferencia: parsedResponse.dt || "",
+      origem: sourceLabel || "Resposta colada (WhatsApp / E-mail)"
+    };
+
+    var newBaseAnt = deepClone(spState.baseAnterior || sp.triagemBaseAnterior);
+    var existingById = {};
+    var specList = sp.perguntasEspecificas || [];
+    for (var s = 0; s < specList.length; s++) {
+      existingById[specList[s].id] = deepClone(specList[s]);
+    }
+    var cfgList = Array.isArray(spState.perguntasConfig) ? spState.perguntasConfig : [];
+    for (var c = 0; c < cfgList.length; c++) {
+      existingById[cfgList[c].id] = deepClone(cfgList[c]);
+    }
+
+    var updatedConfig = cfgList.length > 0 ? deepClone(cfgList) : deepClone(specList);
+    var configIndexById = {};
+    for (var u = 0; u < updatedConfig.length; u++) {
+      configIndexById[updatedConfig[u].id] = u;
+    }
+
+    var newRespostasEsp = {};
+    var newStatusPerg = {};
+
+    for (var i = 0; i < parsedResponse.r.length; i++) {
+      var item = parsedResponse.r[i];
+      var qid = item.i;
+      var ant = String(item.a || "");
+      var val = String(item.v || "");
+      var isAlt = item.st === "alterado";
+
+      if (qid === "queixa") {
+        if (isRetorno) newBaseAnt.queixaAnterior = ant;
+        spState.triagemAtual.queixaAtual = val;
+        spState.triagemAtual.statusBlocos.queixa = isAlt ? "alterar" : "mantem";
+      } else if (qid === "medicamentos" || qid === "alergias" || qid === "condicoesCronicas") {
+        if (isRetorno) newBaseAnt[qid] = parseListText(ant);
+        spState.triagemAtual[qid] = parseListText(val);
+        spState.triagemAtual.statusBlocos[qid] = isAlt ? "alterar" : "mantem";
+      } else {
+        if (configIndexById[qid] !== undefined) {
+          var targetQ = updatedConfig[configIndexById[qid]];
+          if (isRetorno) targetQ.respostaAnterior = ant;
+        } else {
+          var refQ = existingById[qid];
+          updatedConfig.push({
+            id: qid,
+            label: (refQ && refQ.label) || item.l || qid,
+            tipo: (refQ && refQ.tipo) || "text",
+            opcoes: (refQ && Array.isArray(refQ.opcoes)) ? refQ.opcoes.slice() : [],
+            respostaAnterior: isRetorno ? ant : "",
+            regraRisco: (refQ && refQ.regraRisco) || null
+          });
+          configIndexById[qid] = updatedConfig.length - 1;
+        }
+        newRespostasEsp[qid] = val;
+        newStatusPerg[qid] = isAlt ? "alterar" : "mantem";
+      }
+    }
+
+    spState.baseAnterior = newBaseAnt;
+    spState.perguntasConfig = updatedConfig;
+    spState.triagemAtual.respostasEspecificas = newRespostasEsp;
+    spState.triagemAtual.statusPerguntas = newStatusPerg;
+    spState.prontuarioEditado = null;
+
+    notify();
+    return true;
+  }
+
+  function prepareReturnFromCurrentConsultation() {
+    var sp = getCurrentSpecialty();
+    var spState = getCurrentSpecialtyState();
+    if (!sp || !spState) return false;
+
+    spState.baseAnterior = {
+      queixaAnterior: spState.triagemAtual.queixaAtual || "",
+      medicamentos: deepClone(spState.triagemAtual.medicamentos || []),
+      alergias: deepClone(spState.triagemAtual.alergias || []),
+      condicoesCronicas: deepClone(spState.triagemAtual.condicoesCronicas || [])
+    };
+
+    var perguntas = Array.isArray(spState.perguntasConfig) ? spState.perguntasConfig : [];
+    var resps = spState.triagemAtual.respostasEspecificas || {};
+    for (var i = 0; i < perguntas.length; i++) {
+      var pid = perguntas[i].id;
+      if (resps[pid] !== undefined) {
+        perguntas[i].respostaAnterior = String(resps[pid] || "");
+      }
+    }
+
+    spState.modoTriagem = "retorno";
+    state.activeTab = "pre-consulta";
+    notify();
+    return true;
+  }
+
   function resetDemo() {
     safeClear();
     var currentTheme = state.theme;
@@ -303,12 +445,16 @@
     getSpecialtyById: getSpecialtyById,
     getCurrentSpecialty: getCurrentSpecialty,
     getCurrentSpecialtyState: getCurrentSpecialtyState,
+    getClinicConfig: getClinicConfig,
+    updateClinicConfig: updateClinicConfig,
     setActiveSpecialty: setActiveSpecialty,
     setActiveTab: setActiveTab,
     toggleTheme: toggleTheme,
     setModoTriagem: setModoTriagem,
     updateCurrentSpecialtyState: updateCurrentSpecialtyState,
     importTriagemFromCsvPayload: importTriagemFromCsvPayload,
+    importTriagemFromResponsePayload: importTriagemFromResponsePayload,
+    prepareReturnFromCurrentConsultation: prepareReturnFromCurrentConsultation,
     resetDemo: resetDemo
   };
 })(window);
