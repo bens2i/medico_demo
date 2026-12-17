@@ -1,140 +1,173 @@
-# GEMINI.md — Jornada do Paciente (Painel do Médico + Link Web Fixo de Triagem via JSON)
+# GEMINI.md — Jornada do Paciente (Demo Pública com Google Sheets e Link Descartável)
 
 ## 1. Objetivo e Escopo do Projeto
-Aplicação web **100% estática (client-side)** para consultórios médicos (`bens2i.com/medico_demo/`), sem servidor ou banco de dados, dividida em duas páginas HTML conectadas por **link web com payload comprimido na hash (`#d=...`)** na ida e **arquivo `.json`** na volta:
+Aplicação web de demonstração (`bens2i.com/medico_demo/`) para consultórios médicos, hospedada estaticamente no GitHub Pages e conectada ao **Google Sheets via Google Apps Script** como banco de dados da demo, dividida em duas páginas HTML:
 
 1. **Painel Completo do Médico (`index.html`):**
-   - Seletor pesquisável (combobox) com **14 especialidades médicas**.
-   - **Aba 1 — Configurar Triagem & Gerar Link (Ordem Obrigatória):**
-     1. **Bloco 1 (Topo) — Editor de Perguntas e Destino da Clínica:**
-        - Campos para configurar **WhatsApp da Clínica** (com DDI/DDD) e **E-mail da Clínica**.
-        - Lista editável das perguntas da especialidade ativa (adicionar, editar, reordenar, remover e configurar gatilhos/nível de risco), salva no `localStorage` do médico.
-     2. **Bloco 2 (Base) — Gerar Link de Triagem:**
-        - Seletor de modo: **1ª Consulta (Em branco)** ou **Retorno / Remarcação**.
-        - No modo **Retorno / Remarcação**, permite carregar os dados anteriores do paciente via:
-          - **Combobox pesquisável** de pacientes pré-cadastrados da especialidade; **OU**
-          - **Upload de arquivo `.json` de consulta anterior** (arrastar/soltar ou selecionar `.json` salvo de um atendimento passado), preenchendo o cadastro e as respostas anteriores no link de retorno (mesclando também eventuais perguntas novas criadas pelo médico).
-        - Exibe ações limpas sem expor a URL longa: **"Copiar Link da Triagem"**, **"Copiar Mensagem WhatsApp"** e o link âncora **"Clique aqui para preencher o formulário"** (`paciente.html#d=...`).
-   - **Aba 2 — Painel de Atendimento (Upload JSON + Visualização Completa + Riscos + Diff):**
-     - Área de **Arrastar/Soltar ou Selecionar arquivo `.json`** devolvido pelo paciente + botão **"Carregar JSON Exemplo"** para demonstração imediata.
-     - **Nível 1 (Topo — Leitura Rápida):**
-       - **Cartão de Identificação do Paciente:** Nome, Idade (calculada pela data de nascimento), Escola onde estuda / Ocupação, Atividades que pratica, Endereço e badge `1ª Consulta` ou `Retorno`.
-       - **Card "Resumo do que se atentar":** Respostas com gatilhos de risco/manejo (vermelho/âmbar).
-       - **Card "Mudanças desde a última consulta":** Mudanças de rotina e respostas alteradas em relação à consulta anterior (azul/roxo), com duplo badge quando houver interseção com risco.
-     - **Nível 2 (Corpo Principal — Ficha Completa da Anamnese):**
-       - Exibe **todas as perguntas e respostas** em cartões visuais destacados por status (neutro, alterado ou risco).
-     - **Nível 3 (Secundário / Recolhível — Exportação e Arquivo):**
-       - Bloco recolhível com texto plano estruturado + botão **"Copiar para o Prontuário"** (1 clique) + botão **"Baixar `.json` da Consulta"** para arquivamento e uso futuro no retorno.
-   - **Aba 3 — Pós-Consulta (Kits de Orientações + Criador de Kits):**
-     - Blocos padronizados da especialidade + **"+ Novo Kit de Orientação"** (criar, editar e excluir kits customizados salvos em `localStorage`) + observações livres + data de retorno, gerando resumo para **WhatsApp** e **PDF/Impressão limpa** (`@media print`).
-   - **Aba 4 — Acompanhamento Histórico, Exames e Gráfico Espelhado:**
-     - Linha do tempo (12–18 meses), **Indicadores de Evolução Clínica** e **Tabela Evolutiva de Resultados de Exames** sincronizados dinamicamente com um **Gráfico Espelhado** (SVG/CSS puro, sem bibliotecas externas) em 3 modos:
-       1. **Curva de Percentil OMS (`P3`–`P97`):** exclusiva para antropometria (`peso`, `altura`/`estatura`, `imc`) em Pediatria ou pacientes `< 19 anos`, mantendo o percentil exato `(Pxx)` nas células (ex.: `19,2 kg (P68)`).
-       2. **Linha + Faixa de Referência:** faixa sombreada entre `refMin` e `refMax` + evolução do paciente para exames laboratoriais e métricas contínuas de adultos (sem `(Pxx)`, exibindo valor absoluto com unidade, status `Normal`/`Alto`/`Baixo` e variação `Anterior → Atual`).
-       3. **Barras de Evolução / Frequência:** barras verticais proporcionais para contagens, episódios ou escalas clínicas (ex.: dias de dor/mês, crises, EVA 0–10).
-     - Botão **"Simular Importação de Novo Exame"** com conferência (atualizando o gráfico imediatamente), **nota técnica explicativa** sobre o uso de agente de IA em produção para leitura de múltiplos formatos de laudos/PDFs/imagens, e botão **"Preparar Triagem de Retorno"**.
+   - Mantém integralmente as **14 especialidades médicas**, o layout, tema claro/escuro pastel e a estrutura das 4 abas já implementadas.
+   - **Aviso discreto de demo:** faixa fina e neutra (topo ou rodapé): *"Ambiente de demonstração com dados simulados — não utilize informações reais de pacientes."*
+   - **Aba 1 — Configurar Triagem & Gerar Link:**
+     - Mantém a ordem: **1º (topo)** Contatos da clínica e Editor de Perguntas (persistido em `localStorage`); **2º (embaixo)** Gerador de Link (`1ª Consulta` vs `Retorno / Remarcação` com combobox pesquisável de pacientes fictícios e opção de selecionar uma triagem anterior vinda do Sheets).
+     - **Mudança:** substitui o link com hash comprimida (`#d=...`) e o upload manual de `.json` pela criação de um **token descartável de 8 a 12 caracteres** salvo no Google Sheets, gerando a URL curta `paciente.html?t=<token>`.
+   - **Aba 2 — Painel de Atendimento:**
+     - Mantém a visualização em 3 níveis (Nível 1: Cartão do Paciente + *"Resumo do que se atentar"* + *"Mudanças desde a última consulta"*; Nível 2: Ficha Completa visual; Nível 3: Texto recolhível para copiar ao prontuário).
+     - **Mudança:** substitui o upload manual de `.json` por carregamento automático das triagens recebidas na aba `Triagens` do Google Sheets (seletor/lista atualizável), mantendo um botão **"Carregar Exemplo"** para demonstração offline.
+   - **Aba 3 — Pós-Consulta:** inalterada (kits padrão + criador/editor/exclusão de kits customizados em `localStorage`, resumo WhatsApp e `@media print`).
+   - **Aba 4 — Acompanhamento Histórico e Exames:**
+     - Mantém linha do tempo, tabelas clínicas/exames, simulação de importação de novo exame, botão **"Preparar Triagem de Retorno"** e gráfico espelhado na linha selecionada (com percentil OMS `(Pxx)` exclusivamente para antropometria em Pediatria ou pacientes com menos de 19 anos).
+     - **Mudança:** remove o bloco/nota técnica sobre limitações sem IA. Não integra nenhuma API de IA na demo.
 
 2. **Página Fixa de Triagem do Paciente (`paciente.html`):**
-   - Interface limpa, mobile-first e **totalmente stateless** (não grava em `localStorage`, cookies ou servidor, e nunca exibe regras internas de risco).
-   - **No modo 1ª Consulta:** solicita obrigatoriamente `Nome completo`, `Data de nascimento`, `Endereço`, `Escola onde estuda` (ou ocupação) e `Atividades que pratica`.
-   - **No modo Retorno / Remarcação:** exibe dados cadastrais e respostas anteriores com botões **`Mantém igual`** ou **`Alterar`**.
-   - **Finalização via `.json`:** ao clicar em **"Finalizar e Enviar Triagem (.json)"**, gera `triagem_<nome_slug>_<data>.json` em memória e:
-     - Usa a **Web Share API** (`navigator.share({ files: [jsonFile], ... })`) quando suportada no mobile (iOS Safari / Android Chrome) para encaminhar o `.json` direto pelo WhatsApp ou E-mail.
-     - Faz download automático do `.json` como fallback no desktop, exibindo atalho opcional para abrir o WhatsApp (`wa.me`) ou E-mail (`mailto:`) da clínica para anexar o arquivo.
+   - Interface limpa, mobile-first, stateless (sem gravação em `localStorage` ou cookies) e sem exibir regras internas de risco (`regraRisco` / `orientacaoManejo`).
+   - **Mudança:** lê apenas o parâmetro `?t=<token>` da URL, busca o formulário pendente no Google Sheets e, ao enviar, grava a resposta na aba `Triagens` e invalida imediatamente o token (`status = usado`, limpando `payload_json`). Se o token não existir, já estiver `usado` ou estiver `expirado`, exibe apenas: *"Este link já foi preenchido ou expirou."*
+   - **Aviso discreto de demo:** linha pequena logo acima do botão **Enviar**: *"Formulário demonstrativo: preencha apenas com dados fictícios."*
 
 ### Fora de escopo
-- Backend, banco de dados remoto, autenticação, OCR ou chamadas a APIs externas de IA/WhatsApp.
+- Cloudflare Worker para ocultar `?t=` (adiado; manter `paciente.html?t=<token>`).
+- Integração com APIs externas/grátis de IA, OCR real de PDFs, autenticação de produção, banco SQL ou substituição de prontuário oficial.
 - Frameworks JS/CSS com etapa de build obrigatória.
+
+### Critério objetivo de sucesso
+O médico gera um link curto `paciente.html?t=<token>`, preenche no celular e envia; a triagem aparece automaticamente na Aba 2 puxada do Google Sheets, o link revisitado mostra mensagem de link preenchido/expirado, a Aba 4 não exibe mais o aviso de IA e todos os testes em `pytest` passam sem falhas.
 
 ---
 
 ## 2. Ambiente, Agente e Stack Técnica
 - **Sistema Operacional e Shell:** Windows com PowerShell.
-- **Agente Executor:** O próprio **Antigravity** atua como agente executor. **Não utilizar `GEMINI_API_KEY`, SDK `google-genai` nem chamadas externas a APIs de IA na aplicação.**
-- **Frontend:** HTML5, CSS3 (variáveis CSS, tema claro/escuro pastel, `@media print`) e JavaScript Vanilla (ES6+), compatível com `https://bens2i.com/medico_demo/` e `file://`.
+- **Agente Executor:** O próprio **Antigravity** atua como agente executor padrão. **Não utilizar `GEMINI_API_KEY`, SDK `google-genai` nem APIs externas/grátis de IA neste projeto.**
+- **Frontend:** HTML5, CSS3 (variáveis CSS, `@media print`) e JavaScript Vanilla (ES6+), compatível com subpath `https://bens2i.com/medico_demo/` e caminhos relativos (`./`).
+- **Backend leve da demo:** Google Apps Script Web App (`apps_script/Code.gs`) conectado a uma planilha Google Sheets do próprio usuário.
 - **Testes:** Python 3.14 com `pytest` no PowerShell.
 
 ---
 
 ## 3. Arquitetura de Pastas e Módulos
+Preservar todos os arquivos existentes e adicionar/ajustar apenas o necessário:
+
 ```text
 /
 ├── GEMINI.md
 ├── .gitignore
-├── index.html                  # Painel Completo do Médico (4 abas + combobox + print)
-├── paciente.html               # Página web fixa e stateless do Paciente (lê #d=... -> preenche -> envia .json)
+├── index.html                      # Painel do Médico (+ aviso discreto de demo)
+├── paciente.html                   # Formulário stateless via ?t=<token> (+ aviso discreto de demo)
+├── apps_script/
+│   └── Code.gs                     # Web App do Google Sheets (tokens, triagens, LockService, limite diário, limpeza 7d)
 ├── css/
-│   ├── theme.css               # Variáveis de cores (Claro/Escuro pastel + tokens de Risco e Mudança)
-│   ├── layout.css              # Grid/Flexbox mobile-first, tabs, cards, tabelas responsivas e alvos >= 44px
-│   └── print.css               # Estilos exclusivos @media print para o Kit Pós-Consulta
+│   ├── theme.css                   # Inalterado (claro/escuro pastel + tokens de risco/mudança)
+│   ├── layout.css                  # Mobile-first (+ estilos discretos do aviso de demo e lista de triagens)
+│   └── print.css                   # Inalterado (@media print Pós-Consulta)
 ├── js/
+│   ├── config.js                   # URL configurável do Web App Apps Script (sem chaves de IA)
+│   ├── sheetsClient.js             # Cliente HTTP puro (doGet/doPost text/plain) para Tokens e Triagens
 │   ├── data/
-│   │   └── specialties.js      # Base (window.SPECIALTIES_DATA) com 14 especialidades e >= 3 pacientes por área
-│   ├── linkCodec.js            # Compressão LZ + Base64URL (#d=...) + gerador/validador do arquivo .json de triagem
-│   ├── percentileEngine.js     # Percentis OMS condicionais (< 19a antropometria), classificação de modo do gráfico e delta
-│   ├── state.js                # Estado em memória + localStorage do médico (perguntas + kits customizados + contatos)
-│   ├── combobox.js             # Dropdown pesquisável reutilizável (Especialidades e Pacientes)
-│   ├── clinicalEngine.js       # Motor puro: cálculo de idade, Diff Clínico, Regras de Risco e status de exames
+│   │   └── specialties.js          # Inalterado (14 especialidades e pacientes fictícios)
+│   ├── linkCodec.js                # Ajustado: gerador/validador de token [A-Za-z0-9]{8,12} e sanitização do payload (sem #d= nem download .json)
+│   ├── percentileEngine.js         # Inalterado (OMS condicional para Pediatria / < 19 anos)
+│   ├── state.js                    # Inalterado (perguntas/kits/contatos no localStorage do médico)
+│   ├── combobox.js                 # Inalterado
+│   ├── clinicalEngine.js           # Inalterado (idade, diff clínico, regras de risco)
 │   ├── tabs/
-│   │   ├── configTriagem.js    # Aba 1 (Médico): 1º Editor Perguntas -> 2º Gerar Link (Combobox ou Upload .json anterior)
-│   │   ├── painelMedico.js     # Aba 2 (Médico): Upload .json paciente + Ficha Completa + Riscos + Mudanças + Prontuário
-│   │   ├── posConsulta.js      # Aba 3 (Médico): Kits da especialidade + Criador de Novos Kits + WhatsApp + Print
-│   │   └── historico.js        # Aba 4 (Médico): Timeline + Tabelas + Gráfico Espelhado (3 modos) + Nota IA + Retorno
-│   ├── patientApp.js           # Controlador exclusivo e stateless de paciente.html
-│   └── app.js                  # Controlador principal de index.html
+│   │   ├── configTriagem.js        # Aba 1: cria token via sheetsClient e gera link ?t=<token> (sem upload .json)
+│   │   ├── painelMedico.js         # Aba 2: lista/puxa triagens da aba Triagens (+ botão Carregar Exemplo)
+│   │   ├── posConsulta.js          # Aba 3: inalterada
+│   │   └── historico.js            # Aba 4: remove nota técnica de IA; preserva gráfico espelhado e tabelas
+│   ├── patientApp.js               # Controla carregamento via ?t=<token> e envio direto ao Apps Script
+│   └── app.js                      # Controlador principal de index.html
 └── tests/
-    ├── test_percentile_engine.py   # Valida cálculo exato de percentis (pediatria OMS e biomarcadores)
-    ├── test_link_and_json_codec.py # Valida compressão URL (#d=...) e schema/round-trip do arquivo .json
-    ├── test_specialties_schema.py  # Valida as 14 especialidades, >= 3 pacientes/área, regras de risco e exames
-    ├── test_mobile_and_html.py     # Valida index.html e paciente.html (viewport, mobile-first, alvos >= 44px, nota IA)
-    └── test_static_integrity.py    # Valida caminhos relativos, ausência de API keys e separação paciente vs médico
-4. Contrato do Arquivo .json de Triagem (js/linkCodec.js)
-O arquivo .json gerado por paciente.html (e aceito tanto na Aba 2 para atendimento quanto na Aba 1 como consulta anterior para gerar link de retorno) deve obedecer ao schema:
+    ├── test_apps_script_contract.py # Valida regras de segurança/contratos em apps_script/Code.gs e sheetsClient.js
+    ├── test_link_token.py           # Valida token 8–12 chars, URL ?t=<token> e ausência de #d=/.json manual
+    ├── test_percentile_engine.py    # Mantido (percentis OMS condicionais)
+    ├── test_specialties_schema.py   # Mantido (14 especialidades)
+    ├── test_mobile_and_html.py      # Atualizado (viewport, 44px, avisos de demo, ausência da nota de IA)
+    └── test_static_integrity.py     # Atualizado (caminhos relativos, zero API keys, separação paciente vs médico)
+4. Contratos de Entrada e Saída (Schemas)
+4.1. Abas Obrigatórias do Google Sheets (apps_script/Code.gs)
+Todas as datas em formato ISO-8601 (YYYY-MM-DDTHH:mm:ssZ) nas colunas de controle e DD/MM/AAAA nos campos clínicos.
 
-JSON
-{
-  "schemaVersion": "1.0",
-  "tipoArquivo": "triagem_paciente",
-  "especialidadeId": "string (um dos 14 IDs fechados)",
-  "especialidadeNome": "string",
-  "clinicaNome": "string",
-  "medicoNome": "string",
-  "modo": "primeira_consulta | retorno",
-  "dataEnvio": "DD/MM/AAAA",
-  "paciente": {
-    "nome": "string",
-    "dataNascimento": "DD/MM/AAAA",
-    "endereco": "string",
-    "escolaOuOcupacao": "string",
-    "atividades": "string"
-  },
-  "respostas": [
-    {
-      "id": "string",
-      "secao": "base | especifica",
-      "pergunta": "string",
-      "tipo": "text | textarea | select | radio | list",
-      "opcoes": ["string"],
-      "valorAnterior": "string",
-      "valorAtual": "string",
-      "status": "novo | mantido | alterado"
-    }
-  ]
-}
-Regras de validação e mesclagem do .json
-Validação de entrada: verificar tipoArquivo === "triagem_paciente", especialidadeId válido e Array.isArray(respostas). Se inválido, exibir erro claro em toast/alerta sem quebrar o estado atual.
+Aba Tokens:
+token | status | especialidade_id | modo | payload_json | criado_em | usado_em
 
-Troca automática de especialidade: se especialidadeId do .json diferir da especialidade selecionada no painel, alternar automaticamente para a especialidade do arquivo.
+token: string matching ^[A-Za-z0-9]{8,12}$ (padrão gerado: 10 caracteres).
 
-Mesclagem no Retorno (Aba 1): ao subir um .json anterior na Aba 1, cruzar os ids de respostas com a lista atual de perguntas da especialidade (incluindo perguntas novas criadas pelo médico no editor, que entram no link com valorAnterior vazio para o paciente responder).
+status: lista fechada pendente | usado | expirado.
 
-Privacidade clínica: nunca incluir regraRisco nem orientacaoManejo no .json gerado pelo paciente nem na hash #d=....
+modo: primeira_consulta | retorno.
 
-5. Guardrails, Git e Proibições
-Preservar integralmente todas as funcionalidades, estilos e ajustes já implementados no repositório antes desta atualização.
+payload_json: JSON do formulário sem regraRisco nem orientacaoManejo. Obrigatório limpar para "" assim que status passar para usado ou expirado.
 
-Usar sempre caminhos relativos (./css/..., ./js/...) em index.html e paciente.html para funcionar em https://bens2i.com/medico_demo/ e file://.
+Aba Triagens:
+triagem_id | token | especialidade_id | modo | paciente_nome | paciente_data_nasc | resumo_json | criado_em
 
-Nunca inserir GEMINI_API_KEY ou chamadas externas de IA.
+resumo_json: JSON contendo paciente (nome, dataNascimento, endereco, escolaOuOcupacao, atividades) e respostas ([{ id, secao, pergunta, tipo, opcoes, valorAnterior, valorAtual, status }]), sem regraRisco nem orientacaoManejo.
 
-Execução incremental e commit automático: Implementar um módulo por vez, rodar pytest no PowerShell após cada módulo e, assim que os testes passarem com 100% de sucesso, executar git add e git commit com mensagem descritiva antes de avançar.
+4.2. Contrato da API Apps Script (doGet e doPost)
+Prevenção de CORS no POST: sheetsClient.js deve enviar Content-Type: text/plain;charset=utf-8 com corpo JSON stringificado (JSON.parse(e.postData.contents) no Code.gs).
+
+Concorrência: doPost deve usar LockService.getScriptLock() (waitLock(10000) e releaseLock() em finally).
+
+Endpoints:
+
+GET ?action=get_token&t=<token> → retorna { ok: true, data: { token, especialidadeId, modo, payload } } somente se status === "pendente" e idade menor que 7 dias; caso contrário { ok: false, error: "token_invalido_ou_usado" }.
+
+GET ?action=list_triages&limit=30 (opcional &especialidade_id=<id>) → retorna { ok: true, triagens: [...] } ordenado da mais recente para a mais antiga.
+
+POST { action: "create_token", especialidadeId, modo, payload } → valida limite diário e lista fechada de especialidades, grava linha pendente e retorna { ok: true, token, query: "?t=" + token }.
+
+POST { action: "submit_triage", token, paciente, respostas } → valida limite diário e token pendente (com menos de 7 dias), grava na aba Triagens, marca o token como usado, grava usado_em, zera payload_json e retorna { ok: true, triagemId }.
+
+Contadores e retenção (PropertiesService.getScriptProperties()):
+
+Limite diário configurável (MAX_TOKENS_PER_DAY = 50, MAX_SUBMISSIONS_PER_DAY = 50) por chave de data YYYY-MM-DD.
+
+Função cleanupOldRecords() (para gatilho diário no Apps Script) apagando de baixo para cima (deleteRow) linhas em Tokens e Triagens com mais de RETENTION_DAYS = 7 dias.
+
+4.3. Otimização Mobile-First (index.html e paciente.html)
+<meta name="viewport" content="width=device-width, initial-scale=1.0"> obrigatório nos dois HTMLs.
+
+Quebra para coluna única em telas menores que 768px, overflow-x: hidden em html, body, tabelas dentro de container overflow-x: auto, gráficos responsivos com redimensionamento automático e botões/inputs/abas/comboboxes/itens da lista de triagens com min-height: 44px.
+
+5. Regras de Negócio e Listas Fechadas
+Lista fechada das 14 especialidades (id): clinica_geral, pediatria, anestesiologia, cardiologia, endocrinologia, dermatologia, oftalmologia, neurologia, urologia, ginecologia, ortopedia, psiquiatria, otorrinolaringologia, gastroenterologia.
+
+Privacidade clínica: nunca enviar regraRisco ou orientacaoManejo para Tokens.payload_json, paciente.html ou Triagens.resumo_json. O cruzamento de risco ocorre localmente em index.html via clinicalEngine.js.
+
+Campos da 1ª consulta (paciente.html): manter Nome completo, Data de nascimento, Endereço, Escola onde estuda (ou ocupação) e Atividades que pratica; no Retorno, manter botões Mantém igual / Alterar.
+
+Percentis condicionais (Aba 4): manter (Pxx) apenas para peso, altura/estatura e imc em pediatria ou paciente com menos de 19 anos.
+
+Remoção do texto de IA: não deixar nenhuma nota ou disclaimer sobre "limitação sem IA" ou "agente de IA necessário em produção" na Aba 4.
+
+6. Validações Obrigatórias e Tratamento de Erros
+Antes de editar qualquer arquivo: inspecionar o código atual (git status, git log -n 5, leitura dos arquivos afetados) e preservar todas as alterações prévias fora do escopo desta mudança.
+
+Endpoint não configurado ou falha de rede: em js/sheetsClient.js, exibir mensagem clara de erro na interface sem inventar salvamento fictício nem quebrar o restante do painel; o botão "Carregar Exemplo" na Aba 2 continua disponível para demonstração sem rede.
+
+Token inválido/reutilizado: paciente.html deve validar o regex ^[A-Za-z0-9]{8,12}$ e o retorno ok: true antes de renderizar o formulário; se falhar, exibir tela amigável de link preenchido/expirado sem vazar stack traces.
+
+Testes obrigatórios via pytest no PowerShell:
+
+test_apps_script_contract.py: confirmar LockService, text/plain;charset=utf-8 no cliente, RETENTION_DAYS = 7, cleanupOldRecords(), limpeza de payload_json, limite diário e ausência de chaves de IA.
+
+test_link_token.py: confirmar formato ?t=<token> (8–12 chars), rejeição de tokens fora do padrão e ausência de #d= e upload/download .json no fluxo principal.
+
+test_mobile_and_html.py: confirmar regras mobile-first, presença dos avisos discretos de dados fictícios em index.html e paciente.html e ausência da nota técnica de IA na Aba 4.
+
+test_static_integrity.py: confirmar caminhos relativos (./css/..., ./js/...), ausência de GEMINI_API_KEY/outras API keys e ausência de localStorage para gravar respostas em paciente.html.
+
+7. Guardrails, Git e Proibicoes para o Agente
+Nunca hardcodar chaves de API/credenciais (manter .env e eventuais configs locais sensíveis no .gitignore).
+
+Não alterar css/theme.css, css/print.css, js/data/specialties.js, js/percentileEngine.js, js/tabs/posConsulta.js nem regras de negócio fora dos 3 itens pedidos + aviso de demo.
+
+Não usar caminhos absolutos iniciados por / em href ou src (compatibilidade com /medico_demo/).
+
+Validação incremental e commit automático: Implementar um módulo por vez, executar pytest no PowerShell após cada módulo e, assim que os testes passarem com zero falhas, executar imediatamente git add e git commit com mensagem descritiva antes de avançar para o próximo arquivo.
+
+8. Prioridade, Skills Externas e Checklist de Encerramento
+Hierarquia: as regras deste GEMINI.md têm prioridade sobre qualquer sugestão de skill externa.
+
+Validação visual: ao finalizar alterações de UI (index.html e paciente.html), validar o layout em desktop e mobile usando playwright-cli.
+
+Uso sob demanda: só executar auditorias completas de design (impeccable) ou revisão/simplificação de código (agent-skills) quando solicitado pelo usuário.
+
+Checklist pré-push (antes de subir para o GitHub): validar fluxos/layout no playwright-cli, aplicar polimento visual com impeccable (se necessário) e rodar revisão final (code-review-and-quality ou code-simplify do agent-skills).
