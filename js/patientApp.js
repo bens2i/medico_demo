@@ -17,7 +17,7 @@
     { key: "n", label: "Nome completo", placeholder: "Digite seu nome completo", required: true },
     { key: "dn", label: "Data de nascimento", placeholder: "DD/MM/AAAA (ex: 18/07/2021)", required: true },
     { key: "end", label: "Endereço", placeholder: "Rua, número, complemento, bairro e cidade", required: true },
-    { key: "esc", label: "Escola onde estuda (ou ocupação)", placeholder: "Ex: Escola Girassol (2º ano) ou Analista Financeira", required: true },
+    { key: "esc", label: "Escola onde estuda (ou ocupação)", placeholder: "Ex: Escola Exemplo (2º ano) ou Profissão Exemplo", required: true },
     { key: "atv", label: "Atividades que pratica", placeholder: "Ex: Natação 2x/semana, futebol, caminhada", required: true }
   ];
 

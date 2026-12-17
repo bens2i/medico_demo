@@ -106,8 +106,8 @@
       activeTab: "pre-consulta",
       theme: "light",
       clinicConfig: {
-        whatsapp: "5511999999999",
-        email: "recepcao@clinicaexemplo.com.br"
+        whatsapp: "5500999999999",
+        email: "recepcao@exemplo.com.br"
       },
       bySpecialty: bySpecialty
     };
@@ -337,7 +337,7 @@
 
   function getClinicConfig() {
     if (!state.clinicConfig) {
-      state.clinicConfig = { whatsapp: "5511999999999", email: "recepcao@clinicaexemplo.com.br" };
+      state.clinicConfig = { whatsapp: "5500999999999", email: "recepcao@exemplo.com.br" };
     }
     return state.clinicConfig;
   }

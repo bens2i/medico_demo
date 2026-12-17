@@ -203,11 +203,11 @@
         '<div class="grid-2">' +
           '<div class="form-group">' +
             '<label class="form-label" for="clinic-whatsapp">WhatsApp da Clínica (DDI + DDD + Número)</label>' +
-            '<input type="tel" id="clinic-whatsapp" class="form-control" value="' + escapeHtml(clinicConfig.whatsapp) + '" placeholder="Ex: 5511999999999">' +
+            '<input type="tel" id="clinic-whatsapp" class="form-control" value="' + escapeHtml(clinicConfig.whatsapp) + '" placeholder="Ex: 5500999999999">' +
           '</div>' +
           '<div class="form-group">' +
             '<label class="form-label" for="clinic-email">E-mail da Clínica</label>' +
-            '<input type="email" id="clinic-email" class="form-control" value="' + escapeHtml(clinicConfig.email) + '" placeholder="Ex: recepcao@clinica.com.br">' +
+            '<input type="email" id="clinic-email" class="form-control" value="' + escapeHtml(clinicConfig.email) + '" placeholder="Ex: recepcao@exemplo.com.br">' +
           '</div>' +
         '</div>' +
         '<div class="card-header" style="margin-top:6px;margin-bottom:0;padding-top:12px;border-top:1px solid var(--border-color);">' +

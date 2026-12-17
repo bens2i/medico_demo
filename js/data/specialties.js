@@ -2,17 +2,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "clinica_geral",
     "nome": "Clínica Geral",
-    "clinicaFicticia": "Clínica Integrada Horizonte",
-    "medicoFicticio": "Dr. Henrique Vasconcelos",
-    "crmFicticio": "CRM-SP 142890",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dr. Exemplo A (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Mariana Costa Ferreira",
+      "nome": "Paciente Exemplo A1 (Demo)",
       "idade": "42 anos",
       "ultimaConsulta": "15/06/2026",
       "id": "clinica_geral_pac_1",
       "sexo": "F",
       "dataNascimento": "14/05/1984",
-      "endereco": "Rua Oscar Freire, 812, apto 62 — Pinheiros, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Analista Financeira (CLT)",
       "atividades": "Caminhada 2x/semana e pilates"
     },
@@ -149,7 +149,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "05/12/2026",
-        "laboratorio": "Laboratório Vida Diagnóstica",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "glicemia",
@@ -258,10 +258,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "clinica_geral_pac_1",
-        "nome": "Mariana Costa Ferreira",
+        "nome": "Paciente Exemplo A1 (Demo)",
         "sexo": "F",
         "dataNascimento": "14/05/1984",
-        "endereco": "Rua Oscar Freire, 812, apto 62 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Analista Financeira (CLT)",
         "atividades": "Caminhada 2x/semana e pilates",
         "ultimaConsulta": "15/06/2026",
@@ -288,10 +288,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "cg_pac_2",
-        "nome": "Rafael Monteiro Dias",
+        "nome": "Paciente Exemplo A2 (Demo)",
         "sexo": "M",
         "dataNascimento": "22/09/1978",
-        "endereco": "Av. Paulista, 1450, apto 110 — Bela Vista, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Engenheiro de Software",
         "atividades": "Corrida leve 3x/semana",
         "ultimaConsulta": "10/08/2026",
@@ -316,10 +316,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "cg_pac_3",
-        "nome": "Beatriz Nogueira Tavares",
+        "nome": "Paciente Exemplo A3 (Demo)",
         "sexo": "F",
         "dataNascimento": "03/11/1995",
-        "endereco": "Rua Vergueiro, 2290, apto 44 — Vila Mariana, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Arquiteta Autônoma",
         "atividades": "Yoga 2x/semana e natação",
         "ultimaConsulta": "28/07/2026",
@@ -347,18 +347,18 @@ window.SPECIALTIES_DATA = [
   {
     "id": "pediatria",
     "nome": "Pediatria",
-    "clinicaFicticia": "Espaço Crescer Pediatria",
-    "medicoFicticio": "Dra. Camila Nogueira",
-    "crmFicticio": "CRM-RJ 98412",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dra. Exemplo B (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Lucas Mendes Oliveira",
+      "nome": "Paciente Exemplo B1 (Demo)",
       "idade": "5 anos",
       "ultimaConsulta": "20/07/2026",
       "id": "pediatria_pac_1",
       "sexo": "M",
       "dataNascimento": "18/07/2021",
-      "endereco": "Rua Bela Cintra, 430, apto 91 — Consolação, São Paulo/SP",
-      "escolaOuOcupacao": "Escola Infantil Girassol (Infantil II)",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
+      "escolaOuOcupacao": "Escola Exemplo(Infantil II)",
       "atividades": "Natação infantil 2x/semana e futebol na escola"
     },
     "triagemBaseAnterior": {
@@ -479,7 +479,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "02/12/2026",
-        "laboratorio": "Lab Infantil São Lucas",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "hemoglobina",
@@ -583,11 +583,11 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "pediatria_pac_1",
-        "nome": "Lucas Mendes Oliveira",
+        "nome": "Paciente Exemplo B1 (Demo)",
         "sexo": "M",
         "dataNascimento": "18/07/2021",
-        "endereco": "Rua Bela Cintra, 430, apto 91 — Consolação, São Paulo/SP",
-        "escolaOuOcupacao": "Escola Infantil Girassol (Infantil II)",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
+        "escolaOuOcupacao": "Escola Exemplo(Infantil II)",
         "atividades": "Natação infantil 2x/semana e futebol na escola",
         "ultimaConsulta": "20/07/2026",
         "respostasAnteriores": {
@@ -611,11 +611,11 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "ped_pac_2",
-        "nome": "Sofia Alencar Pires",
+        "nome": "Paciente Exemplo B2 (Demo)",
         "sexo": "F",
         "dataNascimento": "09/03/2018",
-        "endereco": "Rua Harmonia, 615 — Vila Madalena, São Paulo/SP",
-        "escolaOuOcupacao": "Colégio Horizonte (3º ano Fundamental)",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
+        "escolaOuOcupacao": "Escola Exemplo(3º ano Fundamental)",
         "atividades": "Ballet 2x/semana e bicicleta aos finais de semana",
         "ultimaConsulta": "20/07/2026",
         "respostasAnteriores": {
@@ -640,10 +640,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "ped_pac_3",
-        "nome": "Matheus Vieira Gomes",
+        "nome": "Paciente Exemplo B3 (Demo)",
         "sexo": "M",
         "dataNascimento": "25/11/2023",
-        "endereco": "Av. Pompeia, 1120, apto 34 — Perdizes, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Berçário Sementinha (Maternal I)",
         "atividades": "Musicalização e recreação ao ar livre",
         "ultimaConsulta": "12/09/2026",
@@ -671,17 +671,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "anestesiologia",
     "nome": "Anestesiologia",
-    "clinicaFicticia": "Centro de Avaliação Pré-Anestésica Segura",
-    "medicoFicticio": "Dr. Rodrigo Peixoto",
-    "crmFicticio": "CRM-SP 118450",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dr. Exemplo C (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Eduardo Almeida Rocha",
+      "nome": "Paciente Exemplo C1 (Demo)",
       "idade": "58 anos",
       "ultimaConsulta": "10/09/2026",
       "id": "anestesiologia_pac_1",
       "sexo": "M",
       "dataNascimento": "05/04/1968",
-      "endereco": "Rua Haddock Lobo, 955, apto 121 — Cerqueira César, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Administrador de Empresas",
       "atividades": "Caminhada 3x/semana"
     },
@@ -835,7 +835,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "08/12/2026",
-        "laboratorio": "Laboratório Central Hospitalar",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "hb_anes",
@@ -944,10 +944,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "anestesiologia_pac_1",
-        "nome": "Eduardo Almeida Rocha",
+        "nome": "Paciente Exemplo C1 (Demo)",
         "sexo": "M",
         "dataNascimento": "05/04/1968",
-        "endereco": "Rua Haddock Lobo, 955, apto 121 — Cerqueira César, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Administrador de Empresas",
         "atividades": "Caminhada 3x/semana",
         "ultimaConsulta": "10/09/2026",
@@ -976,10 +976,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "anest_pac_2",
-        "nome": "Helena Cristina Moreira",
+        "nome": "Paciente Exemplo C2 (Demo)",
         "sexo": "F",
         "dataNascimento": "19/08/1974",
-        "endereco": "Rua Joaquim Floriano, 500, apto 82 — Itaim Bibi, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Professora Universitária",
         "atividades": "Pilates 2x/semana",
         "ultimaConsulta": "02/09/2026",
@@ -1004,10 +1004,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "anest_pac_3",
-        "nome": "Marcos Vinícius Bastos",
+        "nome": "Paciente Exemplo C3 (Demo)",
         "sexo": "M",
         "dataNascimento": "30/01/1959",
-        "endereco": "Rua Domingos de Morais, 1800, apto 53 — Vila Mariana, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Contador Aposentado",
         "atividades": "Hidroginástica 2x/semana",
         "ultimaConsulta": "18/08/2026",
@@ -1037,17 +1037,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "cardiologia",
     "nome": "Cardiologia",
-    "clinicaFicticia": "Instituto CardioVida",
-    "medicoFicticio": "Dra. Beatriz Albuquerque",
-    "crmFicticio": "CRM-MG 67210",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dra. Exemplo D (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Roberto Carlos Silveira",
+      "nome": "Paciente Exemplo D1 (Demo)",
       "idade": "63 anos",
       "ultimaConsulta": "12/08/2026",
       "id": "cardiologia_pac_1",
       "sexo": "M",
       "dataNascimento": "11/02/1963",
-      "endereco": "Alameda Santos, 1390, apto 74 — Jardim Paulista, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Empresário do setor gráfico",
       "atividades": "Caminhada no parque 3x/semana"
     },
@@ -1173,7 +1173,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "01/12/2026",
-        "laboratorio": "Laboratório CardioLab",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "ldl_c",
@@ -1277,10 +1277,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "cardiologia_pac_1",
-        "nome": "Roberto Carlos Silveira",
+        "nome": "Paciente Exemplo D1 (Demo)",
         "sexo": "M",
         "dataNascimento": "11/02/1963",
-        "endereco": "Alameda Santos, 1390, apto 74 — Jardim Paulista, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Empresário do setor gráfico",
         "atividades": "Caminhada no parque 3x/semana",
         "ultimaConsulta": "12/08/2026",
@@ -1308,10 +1308,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "card_pac_2",
-        "nome": "Lúcia Helena Farias",
+        "nome": "Paciente Exemplo D2 (Demo)",
         "sexo": "F",
         "dataNascimento": "27/06/1956",
-        "endereco": "Rua Cardoso de Almeida, 720, apto 41 — Perdizes, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Bibliotecária Aposentada",
         "atividades": "Hidroginástica 3x/semana",
         "ultimaConsulta": "14/07/2026",
@@ -1338,10 +1338,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "card_pac_3",
-        "nome": "Daniel Augusto Peixoto",
+        "nome": "Paciente Exemplo D3 (Demo)",
         "sexo": "M",
         "dataNascimento": "08/10/1977",
-        "endereco": "Rua Mourato Coelho, 1140, apto 22 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Advogado Tributarista",
         "atividades": "Ciclismo 2x/semana e musculação",
         "ultimaConsulta": "05/09/2026",
@@ -1369,17 +1369,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "endocrinologia",
     "nome": "Endocrinologia",
-    "clinicaFicticia": "Clínica Equilíbrio Metabólico",
-    "medicoFicticio": "Dr. Felipe Drummond",
-    "crmFicticio": "CRM-SP 159320",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dr. Exemplo E (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Juliana Prado Martins",
+      "nome": "Paciente Exemplo E1 (Demo)",
       "idade": "49 anos",
       "ultimaConsulta": "22/07/2026",
       "id": "endocrinologia_pac_1",
       "sexo": "F",
       "dataNascimento": "20/08/1977",
-      "endereco": "Rua Teodoro Sampaio, 1620, apto 88 — Pinheiros, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Gerente Comercial",
       "atividades": "Musculação 3x/semana"
     },
@@ -1506,7 +1506,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "04/12/2026",
-        "laboratorio": "Laboratório Metabólica",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "hba1c",
@@ -1610,10 +1610,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "endocrinologia_pac_1",
-        "nome": "Juliana Prado Martins",
+        "nome": "Paciente Exemplo E1 (Demo)",
         "sexo": "F",
         "dataNascimento": "20/08/1977",
-        "endereco": "Rua Teodoro Sampaio, 1620, apto 88 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Gerente Comercial",
         "atividades": "Musculação 3x/semana",
         "ultimaConsulta": "22/07/2026",
@@ -1640,10 +1640,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "endo_pac_2",
-        "nome": "Gustavo Henrique Rezende",
+        "nome": "Paciente Exemplo E2 (Demo)",
         "sexo": "M",
         "dataNascimento": "12/04/1971",
-        "endereco": "Av. Angélica, 2100, apto 64 — Higienópolis, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Representante Comercial",
         "atividades": "Caminhada 4x/semana",
         "ultimaConsulta": "01/08/2026",
@@ -1670,10 +1670,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "endo_pac_3",
-        "nome": "Camila Duarte Santana",
+        "nome": "Paciente Exemplo E3 (Demo)",
         "sexo": "F",
         "dataNascimento": "04/12/1991",
-        "endereco": "Rua Fradique Coutinho, 890, apto 15 — Vila Madalena, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Designer de Produto",
         "atividades": "Corrida 3x/semana e funcional",
         "ultimaConsulta": "19/08/2026",
@@ -1701,17 +1701,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "dermatologia",
     "nome": "Dermatologia",
-    "clinicaFicticia": "DermaCare Clínica da Pele",
-    "medicoFicticio": "Dra. Patrícia Lemos",
-    "crmFicticio": "CRM-PR 34890",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dra. Exemplo F (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Fernanda Ribeiro Souza",
+      "nome": "Paciente Exemplo F1 (Demo)",
       "idade": "34 anos",
       "ultimaConsulta": "18/08/2026",
       "id": "dermatologia_pac_1",
       "sexo": "F",
       "dataNascimento": "16/09/1992",
-      "endereco": "Rua Clodomiro Amazonas, 340, apto 55 — Itaim Bibi, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Publicitária",
       "atividades": "Beach tennis 2x/semana e academia"
     },
@@ -1838,7 +1838,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "06/12/2026",
-        "laboratorio": "Laboratório Pele & Saúde",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "ferritina_d",
@@ -1942,10 +1942,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "dermatologia_pac_1",
-        "nome": "Fernanda Ribeiro Souza",
+        "nome": "Paciente Exemplo F1 (Demo)",
         "sexo": "F",
         "dataNascimento": "16/09/1992",
-        "endereco": "Rua Clodomiro Amazonas, 340, apto 55 — Itaim Bibi, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Publicitária",
         "atividades": "Beach tennis 2x/semana e academia",
         "ultimaConsulta": "18/08/2026",
@@ -1972,10 +1972,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "derm_pac_2",
-        "nome": "Bruno Cesar Magalhães",
+        "nome": "Paciente Exemplo F2 (Demo)",
         "sexo": "M",
         "dataNascimento": "28/05/1986",
-        "endereco": "Rua Purpurina, 210, apto 31 — Vila Madalena, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Fotógrafo",
         "atividades": "Corrida ao ar livre 4x/semana",
         "ultimaConsulta": "22/07/2026",
@@ -2000,10 +2000,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "derm_pac_3",
-        "nome": "Larissa Mendes Queiroz",
+        "nome": "Paciente Exemplo F3 (Demo)",
         "sexo": "F",
         "dataNascimento": "11/01/2004",
-        "endereco": "Rua Guaicuí, 145, apto 72 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Estudante de Medicina Veterinária (USP)",
         "atividades": "Natação 2x/semana",
         "ultimaConsulta": "14/09/2026",
@@ -2031,17 +2031,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "oftalmologia",
     "nome": "Oftalmologia",
-    "clinicaFicticia": "Visão Clara Oftalmologia",
-    "medicoFicticio": "Dr. Gustavo Tavares",
-    "crmFicticio": "CRM-SP 131402",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dr. Exemplo G (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Sérgio Henrique Campos",
+      "nome": "Paciente Exemplo G1 (Demo)",
       "idade": "61 anos",
       "ultimaConsulta": "05/08/2026",
       "id": "oftalmologia_pac_1",
       "sexo": "M",
       "dataNascimento": "07/03/1965",
-      "endereco": "Rua Tutóia, 780, apto 93 — Paraíso, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Auditor Fiscal",
       "atividades": "Leitura diária e caminhada matinal"
     },
@@ -2168,7 +2168,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "03/12/2026",
-        "laboratorio": "Centro Diagnóstico Ocular",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "pio_od",
@@ -2272,10 +2272,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "oftalmologia_pac_1",
-        "nome": "Sérgio Henrique Campos",
+        "nome": "Paciente Exemplo G1 (Demo)",
         "sexo": "M",
         "dataNascimento": "07/03/1965",
-        "endereco": "Rua Tutóia, 780, apto 93 — Paraíso, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Auditor Fiscal",
         "atividades": "Leitura diária e caminhada matinal",
         "ultimaConsulta": "05/08/2026",
@@ -2302,10 +2302,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "oft_pac_2",
-        "nome": "Patrícia Gomes Azevedo",
+        "nome": "Paciente Exemplo G2 (Demo)",
         "sexo": "F",
         "dataNascimento": "15/10/1988",
-        "endereco": "Rua Artur de Azevedo, 1290, apto 48 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Analista de Dados",
         "atividades": "Pilates 2x/semana",
         "ultimaConsulta": "09/08/2026",
@@ -2330,10 +2330,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "oft_pac_3",
-        "nome": "José Ricardo Pinheiro",
+        "nome": "Paciente Exemplo G3 (Demo)",
         "sexo": "M",
         "dataNascimento": "02/06/1954",
-        "endereco": "Av. Higienópolis, 890, apto 102 — Higienópolis, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Engenheiro Civil Aposentado",
         "atividades": "Caminhada e jardinagem",
         "ultimaConsulta": "25/07/2026",
@@ -2361,17 +2361,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "neurologia",
     "nome": "Neurologia",
-    "clinicaFicticia": "NeuroPlena Especialidades",
-    "medicoFicticio": "Dra. Helena Monteiro",
-    "crmFicticio": "CRM-RS 41205",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dra. Exemplo H (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Aline Carvalho Duarte",
+      "nome": "Paciente Exemplo H1 (Demo)",
       "idade": "37 anos",
       "ultimaConsulta": "25/07/2026",
       "id": "neurologia_pac_1",
       "sexo": "F",
       "dataNascimento": "29/07/1989",
-      "endereco": "Rua Alves Guimarães, 510, apto 63 — Pinheiros, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Jornalista / Editora",
       "atividades": "Yoga 2x/semana e caminhada"
     },
@@ -2495,7 +2495,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "04/12/2026",
-        "laboratorio": "Laboratório NeuroDiag",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "b12_n",
@@ -2599,10 +2599,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "neurologia_pac_1",
-        "nome": "Aline Carvalho Duarte",
+        "nome": "Paciente Exemplo H1 (Demo)",
         "sexo": "F",
         "dataNascimento": "29/07/1989",
-        "endereco": "Rua Alves Guimarães, 510, apto 63 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Jornalista / Editora",
         "atividades": "Yoga 2x/semana e caminhada",
         "ultimaConsulta": "25/07/2026",
@@ -2628,10 +2628,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "neuro_pac_2",
-        "nome": "Rodrigo Batista Franco",
+        "nome": "Paciente Exemplo H2 (Demo)",
         "sexo": "M",
         "dataNascimento": "14/12/1980",
-        "endereco": "Rua Cubatão, 640, apto 114 — Vila Mariana, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Gerente de TI",
         "atividades": "Corrida 3x/semana",
         "ultimaConsulta": "11/08/2026",
@@ -2657,10 +2657,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "neuro_pac_3",
-        "nome": "Sônia Maria Cavalcanti",
+        "nome": "Paciente Exemplo H3 (Demo)",
         "sexo": "F",
         "dataNascimento": "19/04/1958",
-        "endereco": "Rua Maranhão, 320, apto 81 — Higienópolis, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Professora Aposentada",
         "atividades": "Coral e hidroginástica 2x/semana",
         "ultimaConsulta": "03/09/2026",
@@ -2688,17 +2688,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "urologia",
     "nome": "Urologia",
-    "clinicaFicticia": "Centro Urológico Paulista",
-    "medicoFicticio": "Dr. Marcelo Bittencourt",
-    "crmFicticio": "CRM-SP 126774",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dr. Exemplo I (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Antônio Carlos Nogueira",
+      "nome": "Paciente Exemplo I1 (Demo)",
       "idade": "64 anos",
       "ultimaConsulta": "14/08/2026",
       "id": "urologia_pac_1",
       "sexo": "M",
       "dataNascimento": "23/05/1962",
-      "endereco": "Rua Pamplona, 1180, apto 76 — Jardim Paulista, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Consultor Financeiro",
       "atividades": "Tênis 1x/semana e caminhada"
     },
@@ -2820,7 +2820,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "07/12/2026",
-        "laboratorio": "Laboratório UroLab",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "psa",
@@ -2924,10 +2924,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "urologia_pac_1",
-        "nome": "Antônio Carlos Nogueira",
+        "nome": "Paciente Exemplo I1 (Demo)",
         "sexo": "M",
         "dataNascimento": "23/05/1962",
-        "endereco": "Rua Pamplona, 1180, apto 76 — Jardim Paulista, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Consultor Financeiro",
         "atividades": "Tênis 1x/semana e caminhada",
         "ultimaConsulta": "14/08/2026",
@@ -2952,10 +2952,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "uro_pac_2",
-        "nome": "Fábio Luís Correia",
+        "nome": "Paciente Exemplo I2 (Demo)",
         "sexo": "M",
         "dataNascimento": "06/11/1979",
-        "endereco": "Rua dos Pinheiros, 940, apto 52 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Chef de Cozinha",
         "atividades": "Musculação 3x/semana",
         "ultimaConsulta": "17/07/2026",
@@ -2980,10 +2980,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "uro_pac_3",
-        "nome": "Nelson Ferreira Braga",
+        "nome": "Paciente Exemplo I3 (Demo)",
         "sexo": "M",
         "dataNascimento": "10/01/1955",
-        "endereco": "Rua Afonso Celso, 890, apto 104 — Vila Mariana, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Médico Veterinário Aposentado",
         "atividades": "Caminhada diária com cães",
         "ultimaConsulta": "29/08/2026",
@@ -3011,17 +3011,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "ginecologia",
     "nome": "Ginecologia e Obstetrícia",
-    "clinicaFicticia": "Clínica Mulher Integral",
-    "medicoFicticio": "Dra. Renata Figueiredo",
-    "crmFicticio": "CRM-SP 148201",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dra. Exemplo J (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Carolina Teixeira Lima",
+      "nome": "Paciente Exemplo J1 (Demo)",
       "idade": "32 anos",
       "ultimaConsulta": "10/08/2026",
       "id": "ginecologia_pac_1",
       "sexo": "F",
       "dataNascimento": "12/08/1994",
-      "endereco": "Rua Girassol, 480, apto 35 — Vila Madalena, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Psicóloga Clínica",
       "atividades": "Corrida 3x/semana e yoga"
     },
@@ -3144,7 +3144,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "05/12/2026",
-        "laboratorio": "Laboratório Femme Diagnósticos",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "hb_g",
@@ -3248,10 +3248,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "ginecologia_pac_1",
-        "nome": "Carolina Teixeira Lima",
+        "nome": "Paciente Exemplo J1 (Demo)",
         "sexo": "F",
         "dataNascimento": "12/08/1994",
-        "endereco": "Rua Girassol, 480, apto 35 — Vila Madalena, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Psicóloga Clínica",
         "atividades": "Corrida 3x/semana e yoga",
         "ultimaConsulta": "10/08/2026",
@@ -3276,10 +3276,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "gin_pac_2",
-        "nome": "Renata Oliveira Barros",
+        "nome": "Paciente Exemplo J2 (Demo)",
         "sexo": "F",
         "dataNascimento": "03/04/1983",
-        "endereco": "Rua da Consolação, 2910, apto 71 — Jardins, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Diretora de Marketing",
         "atividades": "Pilates 2x/semana e spinning",
         "ultimaConsulta": "07/08/2026",
@@ -3304,10 +3304,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "gin_pac_3",
-        "nome": "Cláudia Regina Siqueira",
+        "nome": "Paciente Exemplo J3 (Demo)",
         "sexo": "F",
         "dataNascimento": "21/09/1973",
-        "endereco": "Rua Sabará, 410, apto 92 — Higienópolis, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Advogada Empresarial",
         "atividades": "Musculação 3x/semana",
         "ultimaConsulta": "15/09/2026",
@@ -3335,17 +3335,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "ortopedia",
     "nome": "Ortopedia e Traumatologia",
-    "clinicaFicticia": "Instituto Movimento Ortopedia",
-    "medicoFicticio": "Dr. Rafael Mendonça",
-    "crmFicticio": "CRM-SP 139540",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dr. Exemplo K (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Thiago Augusto Pereira",
+      "nome": "Paciente Exemplo K1 (Demo)",
       "idade": "44 anos",
       "ultimaConsulta": "02/09/2026",
       "id": "ortopedia_pac_1",
       "sexo": "M",
       "dataNascimento": "04/06/1982",
-      "endereco": "Rua Heitor Penteado, 1340, apto 44 — Sumarezinho, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Engenheiro de Produção",
       "atividades": "Corrida de rua 4x/semana e musculação"
     },
@@ -3468,7 +3468,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "06/12/2026",
-        "laboratorio": "Laboratório OrtoDiag",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "pcr_o",
@@ -3572,10 +3572,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "ortopedia_pac_1",
-        "nome": "Thiago Augusto Pereira",
+        "nome": "Paciente Exemplo K1 (Demo)",
         "sexo": "M",
         "dataNascimento": "04/06/1982",
-        "endereco": "Rua Heitor Penteado, 1340, apto 44 — Sumarezinho, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Engenheiro de Produção",
         "atividades": "Corrida de rua 4x/semana e musculação",
         "ultimaConsulta": "02/09/2026",
@@ -3601,10 +3601,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "orto_pac_2",
-        "nome": "Vanessa Cristina Prado",
+        "nome": "Paciente Exemplo K2 (Demo)",
         "sexo": "F",
         "dataNascimento": "17/02/1990",
-        "endereco": "Rua Bela Vista, 290, apto 18 — Santo Amaro, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Fisioterapeuta",
         "atividades": "Crossfit 3x/semana",
         "ultimaConsulta": "21/08/2026",
@@ -3629,10 +3629,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "orto_pac_3",
-        "nome": "Sérgio Tadeu Lacerda",
+        "nome": "Paciente Exemplo K3 (Demo)",
         "sexo": "M",
         "dataNascimento": "29/10/1966",
-        "endereco": "Rua Sena Madureira, 1100, apto 85 — Vila Clementino, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Arquiteto",
         "atividades": "Natação 2x/semana e fortalecimento lombar",
         "ultimaConsulta": "10/09/2026",
@@ -3660,17 +3660,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "psiquiatria",
     "nome": "Psiquiatria",
-    "clinicaFicticia": "Espaço Mente & Cuidado",
-    "medicoFicticio": "Dra. Luciana Azevedo",
-    "crmFicticio": "CRM-SP 152110",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dra. Exemplo L (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Gabriel Henrique Barbosa",
+      "nome": "Paciente Exemplo L1 (Demo)",
       "idade": "29 anos",
       "ultimaConsulta": "19/08/2026",
       "id": "psiquiatria_pac_1",
       "sexo": "M",
       "dataNascimento": "15/01/1997",
-      "endereco": "Rua Augusta, 2410, apto 103 — Cerqueira César, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Desenvolvedor Full-Stack",
       "atividades": "Academia 3x/semana e leitura"
     },
@@ -3792,7 +3792,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "04/12/2026",
-        "laboratorio": "Laboratório Saúde Plena",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "tsh_p",
@@ -3896,10 +3896,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "psiquiatria_pac_1",
-        "nome": "Gabriel Henrique Barbosa",
+        "nome": "Paciente Exemplo L1 (Demo)",
         "sexo": "M",
         "dataNascimento": "15/01/1997",
-        "endereco": "Rua Augusta, 2410, apto 103 — Cerqueira César, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Desenvolvedor Full-Stack",
         "atividades": "Academia 3x/semana e leitura",
         "ultimaConsulta": "19/08/2026",
@@ -3924,10 +3924,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "psiq_pac_2",
-        "nome": "Isabela Ferreira Ramos",
+        "nome": "Paciente Exemplo L2 (Demo)",
         "sexo": "F",
         "dataNascimento": "08/07/1993",
-        "endereco": "Rua Simão Álvares, 670, apto 29 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Mestranda em Economia (FGV)",
         "atividades": "Corrida 2x/semana e psicoterapia semanal",
         "ultimaConsulta": "24/08/2026",
@@ -3952,10 +3952,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "psiq_pac_3",
-        "nome": "Marcelo Henrique Costa",
+        "nome": "Paciente Exemplo L3 (Demo)",
         "sexo": "M",
         "dataNascimento": "19/11/1984",
-        "endereco": "Av. Ibirapuera, 1950, apto 61 — Moema, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Coordenador de Logística",
         "atividades": "Ciclismo aos sábados",
         "ultimaConsulta": "04/09/2026",
@@ -3983,17 +3983,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "otorrinolaringologia",
     "nome": "Otorrinolaringologia",
-    "clinicaFicticia": "Clínica Otorrino Bem-Estar",
-    "medicoFicticio": "Dr. André Luiz Cardoso",
-    "crmFicticio": "CRM-BA 28910",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dr. Exemplo M (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Paulo Sérgio Andrade",
+      "nome": "Paciente Exemplo M1 (Demo)",
       "idade": "47 anos",
       "ultimaConsulta": "28/08/2026",
       "id": "otorrinolaringologia_pac_1",
       "sexo": "M",
       "dataNascimento": "09/05/1979",
-      "endereco": "Rua Dr. Melo Alves, 420, apto 54 — Jardins, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Professor de Música",
       "atividades": "Caminhada e canto coral"
     },
@@ -4118,7 +4118,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "05/12/2026",
-        "laboratorio": "Laboratório OtorrinoLab",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "ige_o",
@@ -4222,10 +4222,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "otorrinolaringologia_pac_1",
-        "nome": "Paulo Sérgio Andrade",
+        "nome": "Paciente Exemplo M1 (Demo)",
         "sexo": "M",
         "dataNascimento": "09/05/1979",
-        "endereco": "Rua Dr. Melo Alves, 420, apto 54 — Jardins, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Professor de Música",
         "atividades": "Caminhada e canto coral",
         "ultimaConsulta": "28/08/2026",
@@ -4252,10 +4252,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "otor_pac_2",
-        "nome": "Tatiana Ribeiro Fonseca",
+        "nome": "Paciente Exemplo M2 (Demo)",
         "sexo": "F",
         "dataNascimento": "14/03/1991",
-        "endereco": "Rua Inácio Pereira da Rocha, 310, apto 42 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Fonoaudióloga",
         "atividades": "Pilates 2x/semana",
         "ultimaConsulta": "13/08/2026",
@@ -4280,10 +4280,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "otor_pac_3",
-        "nome": "Jorge Alberto Vasconcelos",
+        "nome": "Paciente Exemplo M3 (Demo)",
         "sexo": "M",
         "dataNascimento": "26/08/1961",
-        "endereco": "Rua Itacolomi, 580, apto 91 — Higienópolis, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Engenheiro Elétrico",
         "atividades": "Natação 2x/semana",
         "ultimaConsulta": "01/09/2026",
@@ -4311,17 +4311,17 @@ window.SPECIALTIES_DATA = [
   {
     "id": "gastroenterologia",
     "nome": "Gastroenterologia",
-    "clinicaFicticia": "Centro GastroDigestivo",
-    "medicoFicticio": "Dra. Vanessa Queiroz",
-    "crmFicticio": "CRM-SP 144780",
+    "clinicaFicticia": "Clínica Exemplo (Demo)",
+    "medicoFicticio": "Dra. Exemplo N (Demo)",
+    "crmFicticio": "CRM-DEMO 000000",
     "paciente": {
-      "nome": "Cláudio Roberto Mendes",
+      "nome": "Paciente Exemplo N1 (Demo)",
       "idade": "52 anos",
       "ultimaConsulta": "17/08/2026",
       "id": "gastroenterologia_pac_1",
       "sexo": "M",
       "dataNascimento": "30/04/1974",
-      "endereco": "Rua Peixoto Gomide, 1020, apto 84 — Jardim Paulista, São Paulo/SP",
+      "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
       "escolaOuOcupacao": "Diretor de Operações",
       "atividades": "Caminhada 3x/semana"
     },
@@ -4444,7 +4444,7 @@ window.SPECIALTIES_DATA = [
       ],
       "laudoSimulado": {
         "data": "07/12/2026",
-        "laboratorio": "Laboratório DigestLab",
+        "laboratorio": "Laboratório Modelo",
         "resultados": [
           {
             "biomarcadorId": "tgo",
@@ -4548,10 +4548,10 @@ window.SPECIALTIES_DATA = [
     "pacientes": [
       {
         "id": "gastroenterologia_pac_1",
-        "nome": "Cláudio Roberto Mendes",
+        "nome": "Paciente Exemplo N1 (Demo)",
         "sexo": "M",
         "dataNascimento": "30/04/1974",
-        "endereco": "Rua Peixoto Gomide, 1020, apto 84 — Jardim Paulista, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Diretor de Operações",
         "atividades": "Caminhada 3x/semana",
         "ultimaConsulta": "17/08/2026",
@@ -4577,10 +4577,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "gast_pac_2",
-        "nome": "Adriana Souza Mello",
+        "nome": "Paciente Exemplo N2 (Demo)",
         "sexo": "F",
         "dataNascimento": "18/10/1987",
-        "endereco": "Rua João Moura, 740, apto 36 — Pinheiros, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Nutricionista",
         "atividades": "Yoga 3x/semana e corrida",
         "ultimaConsulta": "16/08/2026",
@@ -4605,10 +4605,10 @@ window.SPECIALTIES_DATA = [
       },
       {
         "id": "gast_pac_3",
-        "nome": "Osvaldo Nunes Teixeira",
+        "nome": "Paciente Exemplo N3 (Demo)",
         "sexo": "M",
         "dataNascimento": "05/12/1960",
-        "endereco": "Rua Maestro Cardim, 860, apto 73 — Bela Vista, São Paulo/SP",
+        "endereco": "Rua Exemplo, 000 — Bairro Modelo, Cidade Exemplo/EX",
         "escolaOuOcupacao": "Comerciante",
         "atividades": "Caminhada 2x/semana",
         "ultimaConsulta": "28/08/2026",
