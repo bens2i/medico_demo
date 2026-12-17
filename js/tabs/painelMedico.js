@@ -1,6 +1,11 @@
-/* painelMedico.js — Aba 2: Painel de Atendimento em 3 Níveis (Identificação + Riscos/Mudanças -> Ficha Completa -> Prontuário Recolhível) */
+/* painelMedico.js — Aba 2: Painel de Atendimento em 3 Níveis (Lista automática do Google Sheets + Exemplo Offline) */
 (function (global) {
   "use strict";
+
+  var triagesList = [];
+  var isLoadingTriages = false;
+  var triagesError = "";
+  var hasAttemptedAutoLoad = false;
 
   function escapeHtml(str) {
     return String(str || "")
@@ -8,6 +13,17 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function formatIsoDateShort(iso) {
+    if (!iso) return "";
+    var s = String(iso);
+    if (s.length >= 16 && s.indexOf("T") !== -1) {
+      var d = s.slice(0, 10).split("-");
+      var t = s.slice(11, 16);
+      if (d.length === 3) return d[2] + "/" + d[1] + "/" + d[0] + " " + t;
+    }
+    return s;
   }
 
   function renderAnamnesisCard(label, value, prevValue, isRetorno, isChanged, riskLevel, manejo) {
@@ -44,6 +60,32 @@
     return html;
   }
 
+  function fetchTriagesFromSheets(container, ctx, showToastOnDone) {
+    if (!global.SheetsClient || !global.SheetsClient.isConfigured()) {
+      triagesError = "Endpoint do Google Apps Script não configurado em js/config.js.";
+      render(container, ctx);
+      return;
+    }
+    isLoadingTriages = true;
+    triagesError = "";
+    render(container, ctx);
+
+    global.SheetsClient.listTriages({ limit: 30 })
+      .then(function (list) {
+        isLoadingTriages = false;
+        triagesList = list || [];
+        render(container, ctx);
+        if (showToastOnDone) {
+          ctx.showToast("Lista de triagens atualizada (" + triagesList.length + " registro(s)).");
+        }
+      })
+      .catch(function (err) {
+        isLoadingTriages = false;
+        triagesError = (err && err.message) || "Erro ao carregar triagens do Google Sheets.";
+        render(container, ctx);
+      });
+  }
+
   function render(container, ctx) {
     var sp = ctx.specialty;
     var spState = ctx.specialtyState;
@@ -70,33 +112,68 @@
     }
 
     var importMeta = spState.triagemImportadaMeta;
+    var sheetsConfigured = Boolean(global.SheetsClient && global.SheetsClient.isConfigured());
     var html = '<div class="stack">';
 
-    // 0. Card de Upload / Drag-and-Drop do arquivo .json devolvido pelo paciente
+    // 0. Card de Triagens Recebidas do Google Sheets (+ Carregar Exemplo offline)
     html +=
-      '<div class="card stack" id="medico-json-dropzone">' +
+      '<div class="card stack" id="medico-sheets-triages">' +
         '<div class="card-header">' +
           '<div>' +
-            '<h2 class="card-title">Receber Triagem do Paciente (.json)</h2>' +
+            '<h2 class="card-title">Triagens Recebidas (Google Sheets)</h2>' +
             '<p class="card-subtitle">' +
               (importMeta
-                ? 'Último arquivo carregado: <strong>' + escapeHtml(importMeta.origem) + '</strong> (' + escapeHtml(importMeta.pacienteNome) + ' • ' + (importMeta.modo === "retorno" ? "Retorno" : "1ª Consulta") + ').'
-                : 'Arraste e solte aqui ou selecione o arquivo <strong>.json</strong> devolvido pelo paciente para carregar a Ficha Completa, Riscos e Mudanças.') +
+                ? 'Última triagem carregada: <strong>' + escapeHtml(importMeta.origem) + '</strong> (' + escapeHtml(importMeta.pacienteNome) + ' • ' + (importMeta.modo === "retorno" ? "Retorno" : "1ª Consulta") + ').'
+                : 'Selecione uma triagem enviada pelo paciente na lista abaixo ou use o botão de exemplo offline.') +
             '</p>' +
           '</div>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-action="load-demo-json">Carregar JSON Exemplo</button>' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label class="form-label" for="medico-json-upload">Selecionar ou arrastar arquivo .json da triagem</label>' +
-          '<input type="file" id="medico-json-upload" class="form-control" accept=".json,application/json">' +
-        '</div>' +
-      '</div>';
+          '<div class="block-actions" style="margin-top:0;">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-action="refresh-sheets-triages"' + (isLoadingTriages ? ' disabled' : '') + '>' +
+              (isLoadingTriages ? 'Atualizando...' : 'Atualizar Lista') +
+            '</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="load-demo-example">Carregar Exemplo</button>' +
+          '</div>' +
+        '</div>';
+
+    if (!sheetsConfigured) {
+      html +=
+        '<div class="callout-info" role="note">' +
+          '<strong>Modo offline / sem endpoint:</strong> informe <code>APPS_SCRIPT_URL</code> em <code>js/config.js</code> para puxar triagens do Google Sheets, ou clique em <strong>Carregar Exemplo</strong>.' +
+        '</div>';
+    } else if (triagesError) {
+      html +=
+        '<div class="risk-item" role="alert">' +
+          '<strong>Falha ao carregar triagens:</strong> ' + escapeHtml(triagesError) +
+        '</div>';
+    } else if (isLoadingTriages) {
+      html += '<div class="prev-value-box">Carregando triagens recebidas da planilha...</div>';
+    } else if (triagesList.length === 0) {
+      html += '<div class="prev-value-box">Nenhuma triagem recebida ainda na aba <code>Triagens</code> do Google Sheets.</div>';
+    } else {
+      html += '<div class="triage-list" role="list">';
+      for (var t = 0; t < triagesList.length; t++) {
+        var tr = triagesList[t];
+        html +=
+          '<button type="button" class="triage-list-item" data-action="select-sheet-triage" data-triage-idx="' + t + '">' +
+            '<div>' +
+              '<strong>' + escapeHtml(tr.pacienteNome || "Paciente sem nome") + '</strong>' +
+              '<div style="font-size:0.82rem;color:var(--text-secondary);">' +
+                escapeHtml(tr.especialidadeId) + ' • ' + (tr.modo === "retorno" ? "Retorno" : "1ª Consulta") +
+                (tr.criadoEm ? ' • ' + escapeHtml(formatIsoDateShort(tr.criadoEm)) : '') +
+              '</div>' +
+            '</div>' +
+            '<span class="badge badge-change">Abrir Triagem</span>' +
+          '</button>';
+      }
+      html += '</div>';
+    }
+
+    html += '</div>';
 
     // =========================================================================
     // NÍVEL 1 (TOPO — LEITURA RÁPIDA): Identificação + Riscos + Mudanças
     // =========================================================================
 
-    // 1A. Cartão de Identificação do Paciente
     html +=
       '<div class="card stack">' +
         '<div class="card-header" style="margin-bottom:4px;">' +
@@ -275,7 +352,6 @@
           '<p class="card-subtitle">Você pode editar livremente abaixo antes de copiar para o seu sistema de prontuário eletrônico.</p>' +
           '<div class="block-actions" style="margin-top:0;">' +
             '<button type="button" class="btn btn-primary" data-action="copy-prontuario">Copiar para o Prontuário</button>' +
-            '<button type="button" class="btn btn-change" data-action="download-consulta-json">Baixar .json da Consulta</button>' +
             '<button type="button" class="btn btn-secondary btn-sm" data-action="reset-prontuario">Restaurar Automático</button>' +
           '</div>' +
           '<textarea class="form-textarea preview-box" id="prontuario-editor" rows="16" aria-label="Resumo editável para o prontuário">' + escapeHtml(textoAtualProntuario) + '</textarea>' +
@@ -285,49 +361,40 @@
     html += '</div>';
     container.innerHTML = html;
 
-    // Bind events — Upload e Drag-and-Drop de arquivo .json
-    function processJsonFile(file) {
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function (ev) {
+    // Carregamento automático inicial do Google Sheets quando configurado
+    if (sheetsConfigured && !hasAttemptedAutoLoad) {
+      hasAttemptedAutoLoad = true;
+      fetchTriagesFromSheets(container, ctx, false);
+    }
+
+    var refreshBtn = container.querySelector('[data-action="refresh-sheets-triages"]');
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", function () {
+        fetchTriagesFromSheets(container, ctx, true);
+      });
+    }
+
+    var selectTriageBtns = container.querySelectorAll('[data-action="select-sheet-triage"]');
+    for (var stIdx = 0; stIdx < selectTriageBtns.length; stIdx++) {
+      selectTriageBtns[stIdx].addEventListener("click", function () {
+        var idx = Number(this.getAttribute("data-triage-idx"));
+        var chosen = triagesList[idx];
+        if (!chosen) return;
         try {
-          global.AppState.importTriagemFromTriageJson(ev.target.result, file.name);
-          ctx.showToast("Triagem .json carregada! Ficha Completa, Riscos e Mudanças atualizados.");
+          global.AppState.importTriagemFromTriageJson(
+            chosen,
+            "Google Sheets (" + (chosen.triagemId || "Triagem") + ")"
+          );
+          ctx.showToast("Triagem carregada do Google Sheets!");
         } catch (err) {
-          ctx.showToast("Erro ao ler .json: " + (err && err.message ? err.message : "arquivo inválido."));
+          ctx.showToast("Erro ao carregar triagem: " + ((err && err.message) || "formato inválido."));
         }
-      };
-      reader.readAsText(file, "UTF-8");
-    }
-
-    var jsonUploadEl = container.querySelector("#medico-json-upload");
-    if (jsonUploadEl) {
-      jsonUploadEl.addEventListener("change", function () {
-        var file = this.files && this.files[0];
-        processJsonFile(file);
       });
     }
 
-    var dropzoneEl = container.querySelector("#medico-json-dropzone");
-    if (dropzoneEl) {
-      dropzoneEl.addEventListener("dragover", function (e) {
-        e.preventDefault();
-        dropzoneEl.classList.add("card-change");
-      });
-      dropzoneEl.addEventListener("dragleave", function () {
-        dropzoneEl.classList.remove("card-change");
-      });
-      dropzoneEl.addEventListener("drop", function (e) {
-        e.preventDefault();
-        dropzoneEl.classList.remove("card-change");
-        var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        processJsonFile(file);
-      });
-    }
-
-    var demoJsonBtn = container.querySelector('[data-action="load-demo-json"]');
-    if (demoJsonBtn) {
-      demoJsonBtn.addEventListener("click", function () {
+    var demoBtn = container.querySelector('[data-action="load-demo-example"]');
+    if (demoBtn) {
+      demoBtn.addEventListener("click", function () {
         var clinicCfg = global.AppState.getClinicConfig();
         var linkPayload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, "retorno", clinicCfg, selectedPatient);
         var riskMap = {};
@@ -364,21 +431,9 @@
         }
         var updatedReg = JSON.parse(JSON.stringify(linkPayload.p));
         updatedReg.atv = (updatedReg.atv ? updatedReg.atv + " + " : "") + "Iniciou caminhada diária";
-        var sampleJson = global.LinkCodec.buildTriageJsonPayload(linkPayload, answers, sp.nome, updatedReg);
-        var sampleName = global.LinkCodec.buildTriageJsonFilename(sampleJson.paciente.nome, sampleJson.dataEnvio);
-        global.AppState.importTriagemFromTriageJson(sampleJson, sampleName);
-        ctx.showToast("JSON de exemplo carregado com alterações de rotina e alertas de risco!");
-      });
-    }
-
-    var downloadJsonBtn = container.querySelector('[data-action="download-consulta-json"]');
-    if (downloadJsonBtn) {
-      downloadJsonBtn.addEventListener("click", function () {
-        var consultaJson = global.AppState.buildCurrentConsultationTriageJson();
-        if (!consultaJson) return;
-        var fname = global.LinkCodec.buildTriageJsonFilename(consultaJson.paciente.nome, consultaJson.dataEnvio);
-        global.LinkCodec.downloadTriageJson(fname, consultaJson);
-        ctx.showToast("Arquivo " + fname + " baixado para arquivamento e uso futuro no retorno!");
+        var samplePayload = global.LinkCodec.buildTriagePayload(linkPayload, answers, sp.nome, updatedReg);
+        global.AppState.importTriagemFromTriageJson(samplePayload, "Exemplo Offline");
+        ctx.showToast("Exemplo carregado com alterações de rotina e alertas de risco!");
       });
     }
 

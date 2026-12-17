@@ -1,11 +1,17 @@
-/* configTriagem.js — Aba 1 (Médico): 1º Contatos + Editor de Perguntas -> 2º Gerar Link Direto de Triagem */
+/* configTriagem.js — Aba 1 (Médico): 1º Contatos + Editor de Perguntas -> 2º Gerar Link Descartável (?t=<token>) */
 (function (global) {
   "use strict";
 
   var editingIdx = -1;
   var showAddForm = false;
-  var uploadedPrevJson = null;
-  var uploadedPrevJsonName = "";
+  var generatedToken = "";
+  var generatedLink = "";
+  var generatedWaMsg = "";
+  var isGenerating = false;
+  var generateError = "";
+  var sheetsTriagesCache = [];
+  var sheetsTriagesLoaded = false;
+  var selectedSheetTriageId = "";
 
   function escapeHtml(str) {
     return String(str || "")
@@ -25,22 +31,31 @@
     }
   }
 
-  function buildDirectLink(sp, spState, modo, clinicConfig, selectedPatient) {
-    var payload;
-    if (modo === "retorno" && uploadedPrevJson) {
-      payload = global.LinkCodec.buildReturnPayloadFromTriageJson(uploadedPrevJson, sp, spState, clinicConfig);
-    } else {
-      payload = global.LinkCodec.buildLinkPayloadFromState(sp, spState, modo, clinicConfig, selectedPatient);
+  function findSelectedSheetTriage() {
+    if (!selectedSheetTriageId) return null;
+    for (var i = 0; i < sheetsTriagesCache.length; i++) {
+      if (sheetsTriagesCache[i].triagemId === selectedSheetTriageId) {
+        return sheetsTriagesCache[i];
+      }
     }
-    return global.LinkCodec.buildPatientLink(getPatientPageUrl(), payload);
+    return null;
+  }
+
+  function buildPayloadForToken(sp, spState, modo, clinicConfig, selectedPatient) {
+    var sheetTriage = modo === "retorno" ? findSelectedSheetTriage() : null;
+    if (sheetTriage) {
+      return global.LinkCodec.buildReturnPayloadFromTriage(sheetTriage, sp, spState, clinicConfig);
+    }
+    return global.LinkCodec.buildLinkPayloadFromState(sp, spState, modo, clinicConfig, selectedPatient);
   }
 
   function buildReceptionMessage(sp, directLink, modo, selectedPatient) {
     var isRetorno = modo === "retorno";
     var pacNome = "paciente";
+    var sheetTriage = isRetorno ? findSelectedSheetTriage() : null;
     if (isRetorno) {
-      if (uploadedPrevJson && uploadedPrevJson.paciente && uploadedPrevJson.paciente.nome) {
-        pacNome = uploadedPrevJson.paciente.nome;
+      if (sheetTriage && sheetTriage.pacienteNome) {
+        pacNome = sheetTriage.pacienteNome;
       } else if (selectedPatient && selectedPatient.nome) {
         pacNome = selectedPatient.nome;
       }
@@ -53,7 +68,7 @@
         : "Para agilizar sua 1ª consulta de *" + sp.nome + "* com *" + sp.medicoFicticio + "*, preencha sua pré-consulta pelo link abaixo:\n\n") +
       "👉 Clique aqui para preencher o formulário:\n" +
       directLink + "\n\n" +
-      "Ao finalizar, clique em *Finalizar e Enviar Triagem (.json)* para devolver o arquivo direto para a clínica!"
+      "Ao finalizar, clique em *Enviar* para devolver sua triagem diretamente para a clínica!"
     );
   }
 
@@ -149,6 +164,20 @@
     };
   }
 
+  function loadSheetsTriagesOnce(spId, container, ctx) {
+    if (sheetsTriagesLoaded) return;
+    if (!global.SheetsClient || !global.SheetsClient.isConfigured()) return;
+    sheetsTriagesLoaded = true;
+    global.SheetsClient.listTriages({ limit: 30, especialidadeId: spId })
+      .then(function (list) {
+        sheetsTriagesCache = list || [];
+        render(container, ctx);
+      })
+      .catch(function () {
+        // Silencioso no carregamento secundário; erro explícito aparece ao gerar link ou na Aba 2
+      });
+  }
+
   function render(container, ctx) {
     var sp = ctx.specialty;
     var spState = ctx.specialtyState;
@@ -156,9 +185,7 @@
     var perguntas = Array.isArray(spState.perguntasConfig) ? spState.perguntasConfig : sp.perguntasEspecificas;
     var modo = spState.modoTriagem === "primeira" ? "primeira" : "retorno";
     var selectedPatient = global.AppState.getSelectedPatient(sp, spState);
-
-    var directLink = buildDirectLink(sp, spState, modo, clinicConfig, selectedPatient);
-    var waMsg = buildReceptionMessage(sp, directLink, modo, selectedPatient);
+    var sheetsConfigured = Boolean(global.SheetsClient && global.SheetsClient.isConfigured());
 
     var html = '<div class="stack">';
 
@@ -170,7 +197,7 @@
         '<div class="card-header">' +
           '<div>' +
             '<h2 class="card-title">1. Destino das Respostas da Clínica &amp; Editor de Perguntas</h2>' +
-            '<p class="card-subtitle">Configure o WhatsApp e o E-mail que receberão as respostas do paciente e personalize as perguntas de <strong>' + escapeHtml(sp.nome) + '</strong>. Tudo fica salvo apenas neste navegador.</p>' +
+            '<p class="card-subtitle">Configure o WhatsApp e o E-mail da clínica e personalize as perguntas de <strong>' + escapeHtml(sp.nome) + '</strong>. Tudo fica salvo apenas neste navegador.</p>' +
           '</div>' +
         '</div>' +
         '<div class="grid-2">' +
@@ -186,7 +213,7 @@
         '<div class="card-header" style="margin-top:6px;margin-bottom:0;padding-top:12px;border-top:1px solid var(--border-color);">' +
           '<div>' +
             '<h3 class="card-title">Perguntas Específicas — ' + escapeHtml(sp.nome) + '</h3>' +
-            '<p class="card-subtitle">Adicione, edite, reordene ou remova perguntas. Gatilhos de risco ficam apenas no seu painel e nunca são expostos no link do paciente.</p>' +
+            '<p class="card-subtitle">Adicione, edite, reordene ou remova perguntas. Gatilhos de risco ficam apenas no seu painel e nunca são expostos no formulário do paciente.</p>' +
           '</div>' +
           '<div class="block-actions" style="margin-top:0;">' +
             '<button type="button" class="btn btn-primary btn-sm" data-action="toggle-add-q">' +
@@ -239,7 +266,7 @@
     html += '</div></div>';
 
     // =========================================================================
-    // BLOCO 2 (BASE) — Gerar Link de Triagem (1ª Consulta vs Retorno com busca de paciente)
+    // BLOCO 2 (BASE) — Gerar Link Descartável de Triagem (?t=<token>)
     // =========================================================================
     var pacIdade = selectedPatient && global.ClinicalEngine && global.ClinicalEngine.calculateAgeText
       ? global.ClinicalEngine.calculateAgeText(selectedPatient.dataNascimento, sp.paciente.idade)
@@ -252,8 +279,8 @@
             '<h2 class="card-title">2. Gerar Link de Triagem</h2>' +
             '<p class="card-subtitle">' +
               (modo === "retorno"
-                ? 'Selecione o paciente abaixo para embutir seus dados cadastrais e respostas anteriores no link comprimido.'
-                : 'No modo 1ª Consulta, o formulário abre em branco solicitando Nome completo, Data de nascimento, Endereço, Escola/Ocupação e Atividades.') +
+                ? 'Selecione um paciente fictício ou uma triagem anterior salva no Google Sheets para gerar um link descartável (<code>paciente.html?t=...</code>).'
+                : 'No modo 1ª Consulta, gera um link descartável (<code>paciente.html?t=...</code>) com formulário em branco.') +
             '</p>' +
           '</div>' +
         '</div>' +
@@ -273,23 +300,28 @@
             '<div id="patient-return-combobox"></div>' +
           '</div>' +
           '<div class="form-group">' +
-            '<label class="form-label" for="retorno-prev-json-upload">Ou subir .json de Consulta Anterior</label>' +
-            '<input type="file" id="retorno-prev-json-upload" class="form-control" accept=".json,application/json">' +
+            '<label class="form-label" for="retorno-sheets-triage-select">Ou selecionar triagem anterior do Google Sheets</label>' +
+            '<select id="retorno-sheets-triage-select" class="form-select">' +
+              '<option value="">Usar paciente selecionado ao lado</option>';
+
+      for (var t = 0; t < sheetsTriagesCache.length; t++) {
+        var tr = sheetsTriagesCache[t];
+        var labelTr = (tr.pacienteNome || "Paciente") + " — " + (tr.criadoEm ? tr.criadoEm.slice(0, 10) : "");
+        html += '<option value="' + escapeHtml(tr.triagemId) + '"' + (tr.triagemId === selectedSheetTriageId ? ' selected' : '') + '>' + escapeHtml(labelTr) + '</option>';
+      }
+
+      html +=
+            '</select>' +
           '</div>' +
         '</div>';
 
-      if (uploadedPrevJson) {
-        var upPac = uploadedPrevJson.paciente || {};
+      var selectedSheet = findSelectedSheetTriage();
+      if (selectedSheet) {
         html +=
-          '<div class="change-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
-            '<div>' +
-              '<span class="badge badge-change" style="margin-bottom:4px;">JSON ANTERIOR CARREGADO</span><br>' +
-              '<strong>' + escapeHtml(upPac.nome || "Paciente") + '</strong>' +
-              (upPac.dataNascimento ? ' (DN: ' + escapeHtml(upPac.dataNascimento) + ')' : '') +
-              ' • Arquivo: <code>' + escapeHtml(uploadedPrevJsonName || "consulta_anterior.json") + '</code><br>' +
-              '<small>Perguntas novas adicionadas no editor acima serão mescladas automaticamente no link de retorno.</small>' +
-            '</div>' +
-            '<button type="button" class="btn btn-secondary btn-sm" data-action="clear-prev-json">Usar paciente da lista</button>' +
+          '<div class="change-item">' +
+            '<span class="badge badge-change" style="margin-bottom:4px;">TRIAGEM ANTERIOR DO SHEETS</span><br>' +
+            '<strong>' + escapeHtml(selectedSheet.pacienteNome || "Paciente") + '</strong>' +
+            (selectedSheet.pacienteDataNasc ? ' (DN: ' + escapeHtml(selectedSheet.pacienteDataNasc) + ')' : '') +
           '</div>';
       } else if (selectedPatient) {
         html +=
@@ -301,16 +333,46 @@
       }
     }
 
+    if (!sheetsConfigured) {
+      html +=
+        '<div class="callout-info" role="note">' +
+          '<strong>Google Apps Script não configurado:</strong> informe <code>APPS_SCRIPT_URL</code> em <code>js/config.js</code> para gerar tokens descartáveis no Google Sheets.' +
+        '</div>';
+    }
+
+    if (generateError) {
+      html +=
+        '<div class="risk-item" role="alert">' +
+          '<strong>Erro ao gerar link:</strong> ' + escapeHtml(generateError) +
+        '</div>';
+    }
+
     html +=
-        '<div class="block-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="copy-direct-link">Copiar Link da Triagem</button>' +
-          '<button type="button" class="btn btn-secondary" data-action="copy-reception-wa">Copiar Mensagem WhatsApp</button>' +
-          '<a id="anchor-patient-link" class="btn btn-change" href="' + escapeHtml(directLink) + '" target="_blank" rel="noopener">Clique aqui para preencher o formulário</a>' +
-        '</div>' +
+      '<div class="block-actions">' +
+        '<button type="button" class="btn btn-primary" data-action="generate-token-link"' + (isGenerating ? ' disabled' : '') + '>' +
+          (isGenerating ? 'Gerando link descartável...' : 'Gerar Link Descartável') +
+        '</button>' +
       '</div>';
 
-    html += '</div>';
+    if (generatedLink) {
+      html +=
+        '<div class="prev-value-box stack">' +
+          '<div><strong>Link descartável gerado (token <code>' + escapeHtml(generatedToken) + '</code>):</strong></div>' +
+          '<div style="word-break:break-all;"><code>' + escapeHtml(generatedLink) + '</code></div>' +
+          '<div class="block-actions" style="margin-top:4px;">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-action="copy-direct-link">Copiar Link da Triagem</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="copy-reception-wa">Copiar Mensagem WhatsApp</button>' +
+            '<a id="anchor-patient-link" class="btn btn-change btn-sm" href="' + escapeHtml(generatedLink) + '" target="_blank" rel="noopener">Clique aqui para preencher o formulário</a>' +
+          '</div>' +
+        '</div>';
+    }
+
+    html += '</div></div>';
     container.innerHTML = html;
+
+    if (modo === "retorno") {
+      loadSheetsTriagesOnce(sp.id, container, ctx);
+    }
 
     // Monta combobox pesquisável de pacientes no modo Retorno
     if (modo === "retorno" && global.SearchCombobox && Array.isArray(sp.pacientes)) {
@@ -332,68 +394,27 @@
             return pItem.nome + " " + pItem.escolaOuOcupacao + " " + pItem.atividades + " " + pItem.dataNascimento;
           },
           onSelect: function (patientId) {
-            uploadedPrevJson = null;
-            uploadedPrevJsonName = "";
+            selectedSheetTriageId = "";
             global.AppState.selectPatient(patientId);
-            ctx.showToast("Dados do paciente carregados para o link de retorno!");
+            ctx.showToast("Paciente selecionado para o link de retorno!");
           }
         });
       }
     }
 
-    // Bind event — Upload de .json de consulta anterior no modo Retorno
-    var prevJsonInput = container.querySelector("#retorno-prev-json-upload");
-    if (prevJsonInput) {
-      prevJsonInput.addEventListener("change", function () {
-        var file = this.files && this.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          try {
-            var validIds = global.AppState.getSpecialties().map(function (s) { return s.id; });
-            var parsed = global.LinkCodec.parseAndValidateTriageJson(ev.target.result, validIds);
-            uploadedPrevJson = parsed;
-            uploadedPrevJsonName = file.name;
-            if (parsed.especialidadeId && parsed.especialidadeId !== sp.id) {
-              global.AppState.setActiveSpecialty(parsed.especialidadeId);
-            } else {
-              render(container, ctx);
-            }
-            ctx.showToast("JSON anterior carregado! Link de retorno pronto com perguntas mescladas.");
-          } catch (err) {
-            ctx.showToast("Erro ao ler JSON anterior: " + (err && err.message ? err.message : "arquivo inválido."));
-          }
-        };
-        reader.readAsText(file, "UTF-8");
-      });
-    }
-
-    var clearPrevBtn = container.querySelector('[data-action="clear-prev-json"]');
-    if (clearPrevBtn) {
-      clearPrevBtn.addEventListener("click", function () {
-        uploadedPrevJson = null;
-        uploadedPrevJsonName = "";
+    var sheetSelectEl = container.querySelector("#retorno-sheets-triage-select");
+    if (sheetSelectEl) {
+      sheetSelectEl.addEventListener("change", function () {
+        selectedSheetTriageId = this.value || "";
         render(container, ctx);
-        ctx.showToast("Voltando para o paciente selecionado na lista.");
       });
     }
 
-    function refreshGeneratedLinkInPlace() {
-      var latestCfg = global.AppState.getClinicConfig();
-      var latestModo = spState.modoTriagem === "primeira" ? "primeira" : "retorno";
-      var latestPatient = global.AppState.getSelectedPatient(sp, spState);
-      directLink = buildDirectLink(sp, spState, latestModo, latestCfg, latestPatient);
-      waMsg = buildReceptionMessage(sp, directLink, latestModo, latestPatient);
-      var anchorEl = container.querySelector("#anchor-patient-link");
-      if (anchorEl) anchorEl.setAttribute("href", directLink);
-    }
-
-    // Bind events — Contatos da Clínica (sem re-render para não perder foco)
+    // Bind events — Contatos da Clínica
     var waInput = container.querySelector("#clinic-whatsapp");
     if (waInput) {
       waInput.addEventListener("input", function () {
         global.AppState.updateClinicConfig({ whatsapp: this.value }, { silent: true });
-        refreshGeneratedLinkInPlace();
       });
     }
 
@@ -401,40 +422,69 @@
     if (emailInput) {
       emailInput.addEventListener("input", function () {
         global.AppState.updateClinicConfig({ email: this.value }, { silent: true });
-        refreshGeneratedLinkInPlace();
       });
     }
 
-    // Bind events — Gerar Link de Triagem
+    // Bind events — Modo 1ª Consulta vs Retorno
     var modoBtns = container.querySelectorAll('[data-action="set-modo"]');
     for (var mb = 0; mb < modoBtns.length; mb++) {
       modoBtns[mb].addEventListener("click", function () {
         var newModo = this.getAttribute("data-modo");
+        generatedLink = "";
+        generatedToken = "";
+        generateError = "";
         global.AppState.setModoTriagem(newModo);
+      });
+    }
+
+    // Bind event — Gerar Link Descartável no Google Sheets
+    var genBtn = container.querySelector('[data-action="generate-token-link"]');
+    if (genBtn) {
+      genBtn.addEventListener("click", function () {
+        if (isGenerating) return;
+        generateError = "";
+        if (!global.SheetsClient || !global.SheetsClient.isConfigured()) {
+          generateError = "Endpoint do Google Apps Script não configurado em js/config.js.";
+          render(container, ctx);
+          return;
+        }
+        var latestCfg = global.AppState.getClinicConfig();
+        var latestModo = spState.modoTriagem === "primeira" ? "primeira" : "retorno";
+        var latestPatient = global.AppState.getSelectedPatient(sp, spState);
+        var payload = buildPayloadForToken(sp, spState, latestModo, latestCfg, latestPatient);
+        var modoApi = latestModo === "retorno" ? "retorno" : "primeira_consulta";
+
+        isGenerating = true;
+        render(container, ctx);
+
+        global.SheetsClient.createToken(sp.id, modoApi, payload)
+          .then(function (res) {
+            isGenerating = false;
+            generatedToken = res.token;
+            generatedLink = global.LinkCodec.buildPatientTokenLink(getPatientPageUrl(), res.token);
+            generatedWaMsg = buildReceptionMessage(sp, generatedLink, latestModo, latestPatient);
+            render(container, ctx);
+            ctx.showToast("Link descartável gerado e salvo no Google Sheets!");
+          })
+          .catch(function (err) {
+            isGenerating = false;
+            generateError = (err && err.message) || "Falha ao criar token no Google Sheets.";
+            render(container, ctx);
+          });
       });
     }
 
     var btnCopyLink = container.querySelector('[data-action="copy-direct-link"]');
     if (btnCopyLink) {
       btnCopyLink.addEventListener("click", function () {
-        refreshGeneratedLinkInPlace();
-        ctx.copyText(directLink, "Link direto da triagem copiado!");
+        ctx.copyText(generatedLink, "Link descartável da triagem copiado!");
       });
     }
 
     var btnCopyWa = container.querySelector('[data-action="copy-reception-wa"]');
     if (btnCopyWa) {
       btnCopyWa.addEventListener("click", function () {
-        refreshGeneratedLinkInPlace();
-        ctx.copyText(waMsg, "Mensagem da recepção copiada para o WhatsApp!");
-      });
-    }
-
-    var btnOpenPatient = container.querySelector('[data-action="open-patient-page"]');
-    if (btnOpenPatient) {
-      btnOpenPatient.addEventListener("click", function () {
-        refreshGeneratedLinkInPlace();
-        global.open(directLink, "_blank", "noopener");
+        ctx.copyText(generatedWaMsg, "Mensagem da recepção copiada para o WhatsApp!");
       });
     }
 

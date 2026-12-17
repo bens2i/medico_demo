@@ -983,3 +983,50 @@ textarea:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* === Aviso discreto de demonstração e lista de triagens do Sheets === */
+.demo-banner {
+  background: var(--bg-surface-alt, #f1f5f9);
+  color: var(--text-secondary, #475569);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.78rem;
+  text-align: center;
+  padding: 6px 12px;
+  line-height: 1.35;
+}
+
+.demo-notice-inline {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.triage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.triage-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.triage-list-item:hover,
+.triage-list-item:focus-visible {
+  border-color: var(--primary);
+  background: var(--bg-surface-alt, rgba(59, 130, 246, 0.05));
+}
