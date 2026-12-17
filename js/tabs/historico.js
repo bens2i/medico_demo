@@ -592,13 +592,6 @@
         '</div>';
     }
 
-    // Nota Técnica Obrigatória sobre Agente de IA
-    html +=
-      '<div class="callout-info" role="note">' +
-        '<strong>Nota sobre leitura automática de exames (Implementação Real vs. Demo):</strong>' +
-        'Nesta demonstração estática, a importação de exames é simulada localmente. Em um consultório real, a forma mais confiável de ler diferentes tipos de exames é adicionar um agente de IA (com conferência rápida da equipe antes de salvar). A extração puramente programática (sem IA) enfrenta limitações práticas importantes: cada laboratório utiliza um layout diferente de PDF, pacientes frequentemente enviam fotos tiradas pelo celular ou arquivos escaneados sem texto selecionável, e exames de imagem/laudos descritivos não seguem um padrão fixo de tabela. O agente de IA resolve essa variedade estruturando os resultados automaticamente no histórico do paciente.' +
-      '</div>';
-
     html += '</div>';
 
     // 2. Indicadores de Evolução Clínica (Tabela/Cards clicáveis + Editáveis pelo Médico)

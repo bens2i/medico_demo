@@ -48,11 +48,18 @@ def test_print_css_has_media_print():
     assert "@media print" in print_css, "@media print obrigatório em print.css"
 
 
-def test_ai_exam_extraction_technical_note_present():
+def test_ai_exam_extraction_technical_note_removed():
     historico_code = HISTORICO_JS.read_text(encoding="utf-8")
-    assert "Nota sobre leitura automática de exames" in historico_code
-    assert "agente de IA" in historico_code
-    assert "extração puramente programática" in historico_code
+    assert "Nota sobre leitura automática de exames" not in historico_code
+    assert "agente de IA" not in historico_code
+    assert "extração puramente programática" not in historico_code
+
+
+def test_demo_notices_present_in_doctor_and_patient_views():
+    index_html = INDEX_HTML.read_text(encoding="utf-8")
+    patient_js = PATIENT_APP_JS.read_text(encoding="utf-8")
+    assert "Ambiente de demonstração com dados simulados" in index_html
+    assert "Formulário demonstrativo: preencha apenas com dados fictícios." in patient_js
 
 
 def test_aba4_mirrored_chart_and_accessible_rows():
