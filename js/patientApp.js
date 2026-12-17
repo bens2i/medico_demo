@@ -1,15 +1,16 @@
-/* patientApp.js — Controlador exclusivo e 100% stateless de paciente.html (lê #d=... -> preenche -> envia via WhatsApp/E-mail) */
+/* patientApp.js — Controlador exclusivo e 100% stateless de paciente.html (lê ?t=<token> -> carrega do Sheets -> envia direto) */
 (function (global) {
   "use strict";
 
+  var currentToken = "";
   var currentPayload = null;
   var currentRegistration = { id: "", n: "", sx: "", dn: "", end: "", esc: "", atv: "" };
   var currentAnswers = {}; // { [questionId]: string }
   var editStates = {}; // { [questionId]: "mantem" | "alterar" }
   var regEditStates = {}; // { [fieldKey]: "mantem" | "alterar" }
-  var isDemoFallback = false;
-  var demoNoticeReason = "";
-  var lastDownloadedFilename = "";
+  var viewState = "loading"; // "loading" | "form" | "invalid" | "error" | "submitted"
+  var viewMessage = "";
+  var isSubmitting = false;
   var currentTheme = "light";
 
   var REG_FIELDS = [
@@ -40,48 +41,6 @@
     }, 3400);
   }
 
-  function fallbackCopyText(text) {
-    try {
-      var ta = document.createElement("textarea");
-      ta.value = text;
-      ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.left = "-9999px";
-      document.body.appendChild(ta);
-      ta.select();
-      var ok = document.execCommand("copy");
-      document.body.removeChild(ta);
-      return ok;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function copyText(text, successMsg) {
-    var msg = successMsg || "Resposta copiada!";
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      try {
-        navigator.clipboard.writeText(text).then(
-          function () {
-            showToast(msg);
-          },
-          function () {
-            if (fallbackCopyText(text)) showToast(msg);
-            else showToast("Não foi possível copiar automaticamente. Copie o texto manualmente.");
-          }
-        );
-        return;
-      } catch (e) {
-        // fallback
-      }
-    }
-    if (fallbackCopyText(text)) {
-      showToast(msg);
-    } else {
-      showToast("Não foi possível copiar automaticamente. Copie o texto manualmente.");
-    }
-  }
-
   function getSpecialtyById(id) {
     var list = Array.isArray(global.SPECIALTIES_DATA) ? global.SPECIALTIES_DATA : [];
     for (var i = 0; i < list.length; i++) {
@@ -99,13 +58,13 @@
     }
   }
 
-  function loadPayload(payload, demoFlag, reason) {
+  function loadPayload(payload) {
     currentPayload = payload;
     currentAnswers = {};
     editStates = {};
     regEditStates = {};
-    isDemoFallback = Boolean(demoFlag);
-    demoNoticeReason = reason || "";
+    viewState = "form";
+    viewMessage = "";
 
     var isRetorno = payload && payload.md === "r";
     var p = (payload && payload.p) || {};
@@ -136,31 +95,60 @@
     render();
   }
 
-  function loadDefaultDemoPayload(reason) {
-    var sp = getSpecialtyById("clinica_geral");
-    if (!sp || !global.LinkCodec) return;
-    var payload = global.LinkCodec.buildLinkPayloadFromState(
-      sp,
-      null,
-      "retorno",
-      { whatsapp: "5511999999999", email: "recepcao@clinicaexemplo.com.br" }
-    );
-    loadPayload(payload, true, reason || "Você acessou esta página diretamente sem um link personalizado da clínica. Exibindo formulário de demonstração.");
+  function showInvalidTokenScreen() {
+    currentPayload = null;
+    viewState = "invalid";
+    viewMessage = "Este link já foi preenchido ou expirou.";
+    render();
   }
 
-  function loadFromLocationHash() {
-    var hash = String(global.location.hash || "");
-    if (hash && hash.indexOf("d=") !== -1 && global.LinkCodec) {
-      try {
-        var decoded = global.LinkCodec.decodeLinkPayload(hash);
-        loadPayload(decoded, false, "");
-        return;
-      } catch (e) {
-        loadDefaultDemoPayload("Não foi possível ler os parâmetros do link recebido. Exibindo formulário de demonstração.");
-        return;
-      }
+  function showErrorScreen(msg) {
+    currentPayload = null;
+    viewState = "error";
+    viewMessage = msg || "Não foi possível carregar o formulário no momento.";
+    render();
+  }
+
+  function loadFromQueryToken() {
+    var search = String(global.location.search || "");
+    var token = global.LinkCodec ? global.LinkCodec.extractTokenFromUrl(search) : "";
+    if (!token) {
+      showInvalidTokenScreen();
+      return;
     }
-    loadDefaultDemoPayload();
+
+    currentToken = token;
+    viewState = "loading";
+    viewMessage = "Carregando sua triagem de pré-consulta...";
+    render();
+
+    if (!global.SheetsClient || !global.SheetsClient.isConfigured()) {
+      showErrorScreen(
+        "O servidor de demonstração (Google Apps Script) ainda não está configurado em js/config.js."
+      );
+      return;
+    }
+
+    global.SheetsClient.getToken(token)
+      .then(function (resp) {
+        if (!resp || !resp.ok || !resp.data || !resp.data.payload) {
+          showInvalidTokenScreen();
+          return;
+        }
+        var payload = resp.data.payload;
+        if (!payload.e && resp.data.especialidadeId) {
+          payload.e = resp.data.especialidadeId;
+        }
+        if (!payload.md) {
+          payload.md = resp.data.modo === "retorno" ? "r" : "1";
+        }
+        loadPayload(payload);
+      })
+      .catch(function (err) {
+        showErrorScreen(
+          (err && err.message) || "Não foi possível conectar ao servidor da clínica. Tente novamente."
+        );
+      });
   }
 
   function validateRegistrationIfFirstConsult() {
@@ -177,10 +165,9 @@
     return true;
   }
 
-  function buildCurrentTriageJson() {
-    if (!currentPayload || !global.LinkCodec) return null;
+  function buildSubmissionData() {
     var isRetorno = currentPayload.md === "r";
-    var answers = [];
+    var respostas = [];
 
     for (var i = 0; i < currentPayload.q.length; i++) {
       var q = currentPayload.q[i];
@@ -192,62 +179,59 @@
         st = ant.toLowerCase() === val.toLowerCase() ? "mantido" : "alterado";
       }
 
-      answers.push({
+      respostas.push({
         id: q.i,
         secao: q.s === "b" ? "base" : "especifica",
         pergunta: q.l,
         tipo: q.t || "text",
         opcoes: Array.isArray(q.o) ? q.o.slice() : [],
-        valorAnterior: q.a || "",
+        valorAnterior: isRetorno ? ant : "",
         valorAtual: currentAnswers[q.i] !== undefined ? currentAnswers[q.i] : "",
         status: st
       });
     }
 
-    var sp = getSpecialtyById(currentPayload.e);
-    var spName = (sp && sp.id === currentPayload.e) ? sp.nome : currentPayload.e;
-    return global.LinkCodec.buildTriageJsonPayload(currentPayload, answers, spName, currentRegistration);
+    return {
+      paciente: {
+        nome: String(currentRegistration.n || "").trim(),
+        dataNascimento: String(currentRegistration.dn || "").trim(),
+        endereco: String(currentRegistration.end || "").trim(),
+        escolaOuOcupacao: String(currentRegistration.esc || "").trim(),
+        atividades: String(currentRegistration.atv || "").trim()
+      },
+      respostas: respostas
+    };
   }
 
-  function handleSendTriageJson() {
+  function handleSubmitTriage() {
+    if (isSubmitting) return;
     if (!validateRegistrationIfFirstConsult()) return;
-    var triageJson = buildCurrentTriageJson();
-    if (!triageJson) return;
-
-    var filename = global.LinkCodec.buildTriageJsonFilename(triageJson.paciente.nome, triageJson.dataEnvio);
-    var jsonStr = JSON.stringify(triageJson, null, 2);
-
-    function triggerDownloadFallback() {
-      global.LinkCodec.downloadTriageJson(filename, jsonStr);
-      lastDownloadedFilename = filename;
-      var box = document.getElementById("patient-json-fallback-box");
-      var nameEl = document.getElementById("patient-json-filename");
-      if (nameEl) nameEl.textContent = filename;
-      if (box) box.hidden = false;
-      showToast("Arquivo " + filename + " baixado! Anexe-o no WhatsApp ou E-mail da clínica.");
+    if (!global.SheetsClient || !global.SheetsClient.isConfigured()) {
+      showToast("Endpoint do Google Apps Script não configurado em js/config.js.");
+      return;
     }
 
-    try {
-      if (typeof File === "function" && navigator.share && navigator.canShare) {
-        var jsonFile = new File([jsonStr], filename, { type: "application/json" });
-        if (navigator.canShare({ files: [jsonFile] })) {
-          navigator.share({
-            title: "Triagem Pré-Consulta (" + (triageJson.paciente.nome || "Paciente") + ")",
-            text: "Segue o arquivo .json preenchido da minha triagem pré-consulta.",
-            files: [jsonFile]
-          }).then(function () {
-            showToast("Arquivo .json compartilhado com sucesso!");
-          }).catch(function () {
-            triggerDownloadFallback();
-          });
+    var data = buildSubmissionData();
+    isSubmitting = true;
+    render();
+
+    global.SheetsClient.submitTriage(currentToken, data.paciente, data.respostas)
+      .then(function () {
+        isSubmitting = false;
+        viewState = "submitted";
+        viewMessage = "Triagem enviada com sucesso! Seus dados já estão disponíveis para o médico.";
+        render();
+      })
+      .catch(function (err) {
+        isSubmitting = false;
+        var msg = (err && err.message) || "Erro ao enviar triagem.";
+        if (msg === "token_invalido_ou_usado") {
+          showInvalidTokenScreen();
           return;
         }
-      }
-    } catch (e) {
-      // fallback para download automático
-    }
-
-    triggerDownloadFallback();
+        render();
+        showToast("Não foi possível enviar: " + msg);
+      });
   }
 
   function renderRegistrationSection(isRetorno) {
@@ -365,7 +349,46 @@
 
   function render() {
     var root = document.getElementById("patient-app-root");
-    if (!root || !currentPayload) return;
+    if (!root) return;
+
+    if (viewState === "loading") {
+      root.innerHTML =
+        '<div class="card stack" style="text-align:center;padding:32px 20px;">' +
+          '<h2 class="card-title">Carregando formulário...</h2>' +
+          '<p class="card-subtitle">' + escapeHtml(viewMessage) + '</p>' +
+        '</div>';
+      return;
+    }
+
+    if (viewState === "invalid") {
+      root.innerHTML =
+        '<div class="card stack" id="token-invalid-screen" style="text-align:center;padding:36px 20px;">' +
+          '<h2 class="card-title">Link indisponível</h2>' +
+          '<p class="card-subtitle" style="font-size:1rem;">Este link já foi preenchido ou expirou.</p>' +
+        '</div>';
+      return;
+    }
+
+    if (viewState === "error") {
+      root.innerHTML =
+        '<div class="card stack" style="text-align:center;padding:32px 20px;">' +
+          '<h2 class="card-title">Não foi possível abrir o formulário</h2>' +
+          '<p class="card-subtitle">' + escapeHtml(viewMessage) + '</p>' +
+        '</div>';
+      return;
+    }
+
+    if (viewState === "submitted") {
+      root.innerHTML =
+        '<div class="card stack" id="triage-submitted-screen" style="text-align:center;padding:36px 20px;">' +
+          '<h2 class="card-title">Triagem enviada com sucesso!</h2>' +
+          '<p class="card-subtitle">' + escapeHtml(viewMessage) + '</p>' +
+          '<p class="demo-notice-inline">Este link descartável foi encerrado automaticamente após o envio.</p>' +
+        '</div>';
+      return;
+    }
+
+    if (!currentPayload) return;
 
     var isRetorno = currentPayload.md === "r";
     var sp = getSpecialtyById(currentPayload.e);
@@ -392,15 +415,6 @@
 
     var html = '<div class="stack">';
 
-    if (isDemoFallback) {
-      html +=
-        '<div class="callout-info" role="note">' +
-          '<strong>Modo Demonstração</strong>' +
-          escapeHtml(demoNoticeReason) +
-        '</div>';
-    }
-
-    // Cabeçalho da triagem do paciente
     var saudacaoNome = currentRegistration.n ? (", " + currentRegistration.n) : "";
     html +=
       '<div class="card">' +
@@ -416,10 +430,8 @@
         '</div>' +
       '</div>';
 
-    // Seção 1: Dados do Paciente (5 campos obrigatórios na 1ª Consulta / Mantém igual vs Alterar no Retorno)
     html += renderRegistrationSection(isRetorno);
 
-    // Seção 2: Dados Gerais de Saúde
     if (baseQuestions.length > 0) {
       html += '<div class="card stack"><h3 class="card-title">2. Dados Gerais de Saúde</h3>';
       for (var b = 0; b < baseQuestions.length; b++) {
@@ -428,7 +440,6 @@
       html += '</div>';
     }
 
-    // Seção 3: Perguntas da Consulta
     if (specQuestions.length > 0) {
       html += '<div class="card stack"><h3 class="card-title">3. Perguntas da Consulta</h3>';
       for (var s = 0; s < specQuestions.length; s++) {
@@ -437,33 +448,15 @@
       html += '</div>';
     }
 
-    // Card final de geração/envio do arquivo .json (Web Share API no mobile + Download fallback no desktop)
-    var waDirectUrl = global.LinkCodec.buildWhatsAppUrl(
-      currentPayload.w,
-      "Olá! Segue em anexo o arquivo .json da minha triagem pré-consulta."
-    );
-    var mailDirectUrl = global.LinkCodec.buildMailtoUrl(
-      currentPayload.em,
-      "Triagem Pré-Consulta — " + (currentRegistration.n || "Paciente"),
-      "Olá! Segue em anexo o arquivo .json da minha triagem pré-consulta."
-    );
-
     html +=
       '<div class="card stack">' +
-        '<h3 class="card-title">Finalizar e Enviar Triagem (.json)</h3>' +
-        '<p class="card-subtitle">Seus dados não ficam salvos neste navegador. Ao clicar abaixo, geramos o arquivo <strong>.json</strong> da sua triagem para envio direto à clínica.</p>' +
+        '<h3 class="card-title">Enviar Triagem</h3>' +
+        '<p class="card-subtitle">Seus dados não ficam salvos neste navegador. Ao enviar, a triagem é encaminhada diretamente para a clínica e este link é invalidado.</p>' +
+        '<p class="demo-notice-inline" role="note">Formulário demonstrativo: preencha apenas com dados fictícios.</p>' +
         '<div class="block-actions">' +
-          '<button type="button" class="btn btn-primary" data-action="send-triage-json">Finalizar e Enviar Triagem (.json)</button>' +
-        '</div>' +
-        '<div id="patient-json-fallback-box" class="callout-info stack" role="note"' + (lastDownloadedFilename ? '' : ' hidden') + '>' +
-          '<div>' +
-            '<strong>Arquivo salvo no seu dispositivo: <span id="patient-json-filename">' + escapeHtml(lastDownloadedFilename) + '</span></strong>' +
-            'Agora basta anexar este arquivo <strong>.json</strong> na conversa da clínica:' +
-          '</div>' +
-          '<div class="block-actions" style="margin-top:4px;">' +
-            '<a class="btn btn-secondary btn-sm" href="' + escapeHtml(waDirectUrl) + '" target="_blank" rel="noopener">Abrir WhatsApp da Clínica</a>' +
-            '<a class="btn btn-secondary btn-sm" href="' + escapeHtml(mailDirectUrl) + '">Abrir E-mail da Clínica</a>' +
-          '</div>' +
+          '<button type="button" class="btn btn-primary" data-action="submit-triage"' + (isSubmitting ? ' disabled' : '') + '>' +
+            (isSubmitting ? 'Enviando...' : 'Enviar') +
+          '</button>' +
         '</div>' +
       '</div>';
 
@@ -511,7 +504,7 @@
       });
     }
 
-    // Bind events — Inputs de perguntas (sem re-render para não perder foco)
+    // Bind events — Inputs de perguntas
     var inputs = root.querySelectorAll("[data-pq-id]");
     for (var k = 0; k < inputs.length; k++) {
       var el = inputs[k];
@@ -523,10 +516,10 @@
       });
     }
 
-    // Bind event — Finalizar e Enviar Triagem (.json)
-    var sendJsonBtn = root.querySelector('[data-action="send-triage-json"]');
-    if (sendJsonBtn) {
-      sendJsonBtn.addEventListener("click", handleSendTriageJson);
+    // Bind event — Enviar Triagem
+    var submitBtn = root.querySelector('[data-action="submit-triage"]');
+    if (submitBtn) {
+      submitBtn.addEventListener("click", handleSubmitTriage);
     }
   }
 
@@ -538,8 +531,7 @@
       });
     }
 
-    global.addEventListener("hashchange", loadFromLocationHash);
-    loadFromLocationHash();
+    loadFromQueryToken();
   }
 
   if (document.readyState === "loading") {

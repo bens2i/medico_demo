@@ -114,7 +114,9 @@ def test_new_feature_contracts_across_tabs():
     patient_js = (ROOT / "js" / "patientApp.js").read_text(encoding="utf-8")
     for field_label in ("Nome completo", "Data de nascimento", "Endereço", "Escola onde estuda", "Atividades que pratica"):
         assert field_label in patient_js, f"Campo cadastral obrigatório ausente em patientApp.js: {field_label}"
-    assert "Finalizar e Enviar Triagem (.json)" in patient_js
+    assert "submit-triage" in patient_js
+    assert "Este link já foi preenchido ou expirou." in patient_js
+    assert "Formulário demonstrativo: preencha apenas com dados fictícios." in patient_js
 
     cfg_js = (ROOT / "js" / "tabs" / "configTriagem.js").read_text(encoding="utf-8")
     assert "retorno-prev-json-upload" in cfg_js
